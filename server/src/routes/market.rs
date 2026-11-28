@@ -488,7 +488,8 @@ pub async fn market_list(State(st): State<AppState>, Me(me): Me, JsonBody(req): 
 
 /// Karta z oferty po transakcji (dla przeglądarki)
 async fn item_view(c: &mut Conn, cx: &Ctx, item_id: i64) -> sqlx::Result<Option<ItemJson>> {
-    Ok(item_by_id(c, item_id).await?.and_then(|r| item_json(&cx.cat, &r)))
+    let item = item_by_id(&mut *c, item_id).await?.and_then(|r| item_json(&cx.cat, &r));
+    crate::versions::attach_opt(c, item).await
 }
 
 pub async fn market_buy(State(st): State<AppState>, Me(me): Me, Path(lid): Path<i64>) -> Res {

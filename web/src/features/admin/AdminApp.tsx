@@ -26,6 +26,7 @@ const PassportAdmin = lazy(() => import('./PassportAdmin'));
 const ExpAdmin = lazy(() => import('./ExpAdmin'));
 const ArenaAdmin = lazy(() => import('./ArenaAdmin'));
 const StickersAdmin = lazy(() => import('./StickersAdmin'));
+const VersionsAdmin = lazy(() => import('./VersionsAdmin'));
 const CosmeticsAdmin = lazy(() => import('./CosmeticsAdmin'));
 const ReferralsAdmin = lazy(() => import('./ReferralsAdmin'));
 import './admin.css';
@@ -65,6 +66,7 @@ function page(path: string): ReactNode {
   if (path === '/admin/passport') return <Suspense fallback={null}><PassportAdmin /></Suspense>;
   if (path === '/admin/exp') return <Suspense fallback={null}><ExpAdmin /></Suspense>;
   if (path === '/admin/arena') return <Suspense fallback={null}><ArenaAdmin /></Suspense>;
+  if (path === '/admin/versions') return <Suspense fallback={null}><VersionsAdmin /></Suspense>;
   if (path === '/admin/gstickers') return <Suspense fallback={null}><StickersAdmin /></Suspense>;
   if (path === '/admin/cosmetics') return <Suspense fallback={null}><CosmeticsAdmin /></Suspense>;
   if (path === '/admin/games') return <Suspense fallback={null}><GamesAdmin /></Suspense>;

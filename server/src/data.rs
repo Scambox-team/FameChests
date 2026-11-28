@@ -296,6 +296,34 @@ pub struct CasinoSpecial {
     pub max: f64,
 }
 
+/// Wersje kart (osobne od wariantów, nie zmieniają wartości karty): Powered Up wypada z wymian, Lucky z wygranych w kasynie
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardVersionsCfg {
+    pub pu: PoweredUpCfg,
+    pub lucky: LuckyCfg,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PoweredUpCfg {
+    pub name: String,
+    /// szansa, że karta zdobyta w wymianie (od drugiego gracza) stanie się Powered Up
+    pub trade_chance: f64,
+    /// mnożnik HP i ataków
+    pub mult: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LuckyCfg {
+    pub name: String,
+    /// szansa, że karta wygrana w kasynie jest Lucky
+    pub casino_chance: f64,
+    /// szansa na ponowne losowanie przegranej, gdy stawką są same Lucky (przy mieszanej stawce proporcjonalnie do wartości)
+    pub reroll: f64,
+}
+
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(default)]
 pub struct ArenaEffect {
@@ -402,6 +430,8 @@ pub struct GameData {
     pub special_sources_json: Value,
     pub casino_special: CasinoSpecial,
     pub casino_special_json: Value,
+    pub card_versions: CardVersionsCfg,
+    pub card_versions_json: Value,
     pub arena_effects: IndexMap<String, ArenaEffect>,
     pub arena_effects_json: Value,
     pub arena_targets: Value,
@@ -578,6 +608,8 @@ impl GameData {
             special_sources_json: v("specialSources"),
             casino_special: get(&raw, "casinoSpecial")?,
             casino_special_json: v("casinoSpecial"),
+            card_versions: get(&raw, "cardVersions")?,
+            card_versions_json: v("cardVersions"),
             arena_effects,
             arena_effects_json: v("arenaEffects"),
             arena_targets: v("arenaTargets"),

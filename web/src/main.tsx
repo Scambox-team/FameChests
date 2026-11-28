@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import './cards/css/base.css';
 import './cards/css/cards2.css';
+import './cards/css/versions.css';
 import './cards/css/special.css';
 import './cards/css/joker-talia.css';
 import './cards/css/ufo.css';

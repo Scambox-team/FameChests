@@ -88,11 +88,13 @@ pub(crate) struct Payout {
     pub special: Option<NewItem>,
 }
 
-pub(crate) async fn pay_out(c: &mut Conn, cx: &Ctx, payout: i64, feed_kind: &str) -> sqlx::Result<Payout> {
+/// `lucky_ok` = czy wygrane karty mogą być Lucky; false, gdy w stawce były karty Lucky (z Lucky nie wypada kolejna Lucky: nie da się nakręcać w nieskończoność)
+pub(crate) async fn pay_out(c: &mut Conn, cx: &Ctx, payout: i64, feed_kind: &str, lucky_ok: bool) -> sqlx::Result<Payout> {
     let (cards, money) = house_cards(&cx.cat, payout);
     let mut items = vec![];
     for (p, v) in cards {
-        items.push(insert_item(c, cx, &p.id, &v, "casino").await?);
+        // wersja Lucky: jedna z wygranych kart (nie dodatkowa), ma szansę `cardVersions.lucky.casinoChance`
+        items.push(crate::game::insert_item_ver(c, cx, &p.id, &v, "casino", if lucky_ok { crate::versions::roll_casino() } else { None }).await?);
     }
     add_state(c, cx.uid(), "balance", money).await?;
     note_drops(c, cx, &drops_of(&items), feed_kind).await?;
@@ -121,6 +123,9 @@ struct RouletteResponse {
     payout: Option<Payout>,
     #[serde(skip_serializing_if = "Option::is_none")]
     consumed: Option<Vec<i64>>,
+    /// wygrana dzięki drugiemu losowaniu z kart Lucky w stawce
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    lucky: bool,
     state: GameState,
 }
 
@@ -134,12 +139,20 @@ pub async fn casino_roulette(State(st): State<AppState>, Me(me): Me, JsonBody(re
     let rows = take_my_items(&mut tx, &cx.cat, cx.uid(), &req.ids, Use::Stake).await?;
     let stake: i64 = rows.iter().map(|r| row_value(&cx.cat, r)).sum();
     let staked: Vec<(String, String)> = rows.iter().map(|r| (r.person_id.clone(), r.variant.clone())).collect();
-    let number = rand::thread_rng().gen_range(0..37);
-    let win = bet.numbers.contains(&number);
+    let mut number = rand::thread_rng().gen_range(0..37);
+    let mut win = bet.numbers.contains(&number);
+    // karty Lucky w stawce: przegrana może dostać drugie losowanie (szansa rośnie z udziałem Lucky w stawce)
+    let luck = crate::versions::lucky_share(&mut tx, &cx.cat, &req.ids).await?;
+    let mut lucky = false;
+    if !win && crate::versions::second_chance(luck) {
+        number = rand::thread_rng().gen_range(0..37);
+        win = bet.numbers.contains(&number);
+        lucky = win;
+    }
     crate::achievements::count_casino(&mut tx, cx.uid(), "roulette", Some(win), &staked).await?;
     let (payout, consumed) = if win {
         // karty zostają u gracza + wygrana w kartach
-        (Some(pay_out(&mut tx, &cx, stake * bet.pays, "casino").await?), None)
+        (Some(pay_out(&mut tx, &cx, stake * bet.pays, "casino", luck == 0.0).await?), None)
     } else {
         delete_items(&mut tx, cx.uid(), &req.ids).await?;
         (None, Some(req.ids))
@@ -148,7 +161,7 @@ pub async fn casino_roulette(State(st): State<AppState>, Me(me): Me, JsonBody(re
     tx.commit().await?;
     metrics::counter!("scambox_casino_games_total", "game" => "roulette", "result" => if win { "win" } else { "lose" })
         .increment(1);
-    ok(RouletteResponse { number, win, bet: req.bet, stake, payout, consumed, state })
+    ok(RouletteResponse { number, win, bet: req.bet, stake, payout, consumed, lucky, state })
 }
 
 // ---------------------------------------------------------------- jednoręki bandyta
@@ -172,6 +185,9 @@ struct SlotsResponse {
     payout: Option<Payout>,
     #[serde(skip_serializing_if = "Option::is_none")]
     consumed: Option<Vec<i64>>,
+    /// wygrana dzięki drugiemu losowaniu z kart Lucky w stawce
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    lucky: bool,
     state: GameState,
 }
 
@@ -201,12 +217,18 @@ pub async fn casino_slots(State(st): State<AppState>, Me(me): Me, JsonBody(req):
     let rows = take_my_items(&mut tx, &cx.cat, cx.uid(), &req.ids, Use::Stake).await?;
     let stake: i64 = rows.iter().map(|r| row_value(&cx.cat, r)).sum();
     let staked: Vec<(String, String)> = rows.iter().map(|r| (r.person_id.clone(), r.variant.clone())).collect();
-    let (reels, pays) = slots_spin();
+    let (mut reels, mut pays) = slots_spin();
+    let luck = crate::versions::lucky_share(&mut tx, &cx.cat, &req.ids).await?;
+    let mut lucky = false;
+    if pays == 0 && crate::versions::second_chance(luck) {
+        (reels, pays) = slots_spin();
+        lucky = pays > 0;
+    }
     let win = pays > 0;
     crate::achievements::count_casino(&mut tx, cx.uid(), "slots", Some(win), &staked).await?;
     let (payout, consumed) = if win {
         // karty zostają u gracza + wygrana w kartach
-        (Some(pay_out(&mut tx, &cx, stake * pays, "casino").await?), None)
+        (Some(pay_out(&mut tx, &cx, stake * pays, "casino", luck == 0.0).await?), None)
     } else {
         delete_items(&mut tx, cx.uid(), &req.ids).await?;
         (None, Some(req.ids))
@@ -215,7 +237,7 @@ pub async fn casino_slots(State(st): State<AppState>, Me(me): Me, JsonBody(req):
     tx.commit().await?;
     metrics::counter!("scambox_casino_games_total", "game" => "slots", "result" => if win { "win" } else { "lose" })
         .increment(1);
-    ok(SlotsResponse { reels, win, pays, stake, payout, consumed, state })
+    ok(SlotsResponse { reels, win, pays, stake, payout, consumed, lucky, state })
 }
 
 // ---------------------------------------------------------------- plinko
@@ -277,6 +299,8 @@ struct PlinkoResponse {
     #[serde(flatten)]
     payout: Option<Payout>,
     consumed: Vec<i64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    lucky: bool,
     state: GameState,
 }
 
@@ -293,22 +317,32 @@ pub async fn casino_plinko(State(st): State<AppState>, Me(me): Me, JsonBody(req)
     let rows = take_my_items(&mut tx, &cx.cat, cx.uid(), &req.ids, Use::Stake).await?;
     let stake: i64 = rows.iter().map(|r| row_value(&cx.cat, r)).sum();
     let staked: Vec<(String, String)> = rows.iter().map(|r| (r.person_id.clone(), r.variant.clone())).collect();
-    let (paths, slots): (Vec<Vec<u8>>, Vec<usize>) = (0..balls).map(|_| plinko_drop()).unzip();
-    let mults: Vec<i64> = slots.iter().map(|&s| table[s]).collect();
-    let sum: i64 = mults.iter().sum();
-    // każda kulka niesie 1/balls stawki: wraca stawka × suma mnożników / liczba kulek
-    let back = stake * sum / (10 * balls as i64);
-    let avg = sum * 10 / balls as i64;
+    let round = || {
+        let (paths, slots): (Vec<Vec<u8>>, Vec<usize>) = (0..balls).map(|_| plinko_drop()).unzip();
+        let mults: Vec<i64> = slots.iter().map(|&s| table[s]).collect();
+        let sum: i64 = mults.iter().sum();
+        // każda kulka niesie 1/balls stawki: wraca stawka × suma mnożników / liczba kulek
+        let back = stake * sum / (10 * balls as i64);
+        (paths, slots, mults, back, sum * 10 / balls as i64)
+    };
+    let (mut paths, mut slots, mut mults, mut back, mut avg) = round();
+    // karty Lucky w stawce: gdy nic nie wróciło ponad stawkę, szansa na ponowne rzucenie kulek
+    let luck = crate::versions::lucky_share(&mut tx, &cx.cat, &req.ids).await?;
+    let mut lucky = false;
+    if back <= stake && crate::versions::second_chance(luck) {
+        (paths, slots, mults, back, avg) = round();
+        lucky = back > stake;
+    }
     let win = back > stake;
     crate::achievements::count_casino(&mut tx, cx.uid(), "plinko", Some(win), &staked).await?;
     // postawione karty zawsze przepadają, wraca stawka × mnożnik
     delete_items(&mut tx, cx.uid(), &req.ids).await?;
-    let payout = if back > 0 { Some(pay_out(&mut tx, &cx, back, "casino").await?) } else { None };
+    let payout = if back > 0 { Some(pay_out(&mut tx, &cx, back, "casino", luck == 0.0).await?) } else { None };
     let state = get_state(&mut tx, cx.uid()).await?;
     tx.commit().await?;
     metrics::counter!("scambox_casino_games_total", "game" => "plinko", "result" => if win { "win" } else { "lose" })
         .increment(1);
-    ok(PlinkoResponse { paths, slots, mults, avg, win, stake, payout, consumed: req.ids, state })
+    ok(PlinkoResponse { paths, slots, mults, avg, win, stake, payout, consumed: req.ids, lucky, state })
 }
 
 // ---------------------------------------------------------------- blackjack
@@ -472,9 +506,11 @@ async fn bj_cards(c: &mut Conn, cx: &Ctx, ids: &[i64]) -> sqlx::Result<Vec<ItemJ
         ESCROW,
         ids
     )
-    .fetch_all(c)
+    .fetch_all(&mut *c)
     .await?;
-    Ok(rows.iter().filter_map(|r| item_json(&cx.cat, r)).collect())
+    let mut items: Vec<ItemJson> = rows.iter().filter_map(|r| item_json(&cx.cat, r)).collect();
+    crate::versions::attach(c, &mut items).await?;
+    Ok(items)
 }
 
 /// Rozdanie w trakcie dla przeglądarki - druga karta krupiera jest zakryta ("??")
@@ -513,9 +549,32 @@ struct BjEnd {
     special: Option<NewItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
     payout: Option<i64>,
+    /// rozdanie uratowane drugim rozdaniem krupiera dzięki kartom Lucky w stawce
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    lucky: bool,
     /// postawione karty wracają do gracza (remis / wygrana)
     #[serde(skip_serializing_if = "Option::is_none")]
     returned: Option<Vec<ItemJson>>,
+}
+
+/// Wynik rozdania przy gotowych rękach
+fn bj_outcome(gm: &BjGame, player_total: i64) -> BjResult {
+    let dealer_total = total(&gm.dealer);
+    if player_total > 21 {
+        BjResult::Lose
+    } else if is_blackjack(&gm.player) {
+        if is_blackjack(&gm.dealer) {
+            BjResult::Push
+        } else {
+            BjResult::Blackjack
+        }
+    } else if is_blackjack(&gm.dealer) || (player_total < dealer_total && dealer_total <= 21) {
+        BjResult::Lose
+    } else if player_total == dealer_total {
+        BjResult::Push
+    } else {
+        BjResult::Win
+    }
 }
 
 /// Koniec rozdania: krupier dobiera (jeśli trzeba), rozliczenie kart i wygranej, rozdanie znika
@@ -531,24 +590,25 @@ async fn bj_end(mut tx: Tx, cx: &Ctx, mut gm: BjGame) -> Res {
             gm.dealer.push(card);
         }
     }
-    let dealer_total = total(&gm.dealer);
-    let result = if player_total > 21 {
-        BjResult::Lose
-    } else if is_blackjack(&gm.player) {
-        if is_blackjack(&gm.dealer) {
-            BjResult::Push
-        } else {
-            BjResult::Blackjack
+    let luck = crate::versions::lucky_share(&mut tx, &cx.cat, &ids).await?;
+    let mut result = bj_outcome(&gm, player_total);
+    // karty Lucky w stawce: przegrane rozdanie (bez furki i blackjacka krupiera) może dostać drugie rozdanie krupiera z nowej talii
+    let mut lucky = false;
+    if result == BjResult::Lose && player_total <= 21 && !is_blackjack(&gm.dealer) {
+        if crate::versions::second_chance(luck) {
+            gm.dealer.truncate(2);
+            gm.deck = new_deck(g().blackjack.decks);
+            while total(&gm.dealer) < 17 {
+                let card = gm.draw();
+                gm.dealer.push(card);
+            }
+            result = bj_outcome(&gm, player_total);
+            lucky = result != BjResult::Lose;
         }
-    } else if is_blackjack(&gm.dealer) || (player_total < dealer_total && dealer_total <= 21) {
-        BjResult::Lose
-    } else if player_total == dealer_total {
-        BjResult::Push
-    } else {
-        BjResult::Win
-    };
+    }
     let mut end = BjEnd {
         result,
+        lucky,
         player: gm.player,
         dealer: gm.dealer,
         stake,
@@ -570,7 +630,7 @@ async fn bj_end(mut tx: Tx, cx: &Ctx, mut gm: BjGame) -> Res {
     if matches!(result, BjResult::Win | BjResult::Blackjack) {
         // + wygrana w kartach, jak w ruletce
         let payout = if result == BjResult::Blackjack { (stake as f64 * g().blackjack.blackjack_pays) as i64 } else { stake };
-        let won = pay_out(&mut tx, cx, payout, "blackjack").await?;
+        let won = pay_out(&mut tx, cx, payout, "blackjack", luck == 0.0).await?;
         (end.items, end.money, end.payout, end.special) = (won.items, won.money, Some(won.payout), won.special);
     }
     let won = match result {

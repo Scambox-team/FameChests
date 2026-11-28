@@ -6,6 +6,7 @@ import { syncInventory } from '../../game/session';
 import { S } from '../../game/store';
 import { esc } from '../../lib/format';
 import { Sound } from '../../sound/sound';
+import { toast } from '../../ui/Toaster';
 import './popups.css';
 
 const GRACE = 700, MAX_WAIT = 90000;   // ms: start animacji wyniku tuż po odpowiedzi serwera / zawieszona animacja nie zjada osiągnięcia
@@ -18,6 +19,17 @@ async function resync(n: number): Promise<void> {
   if (n > 6) return;
   await syncInventory(null, true);
   if (net.inflight > 0 || S.opening) setTimeout(() => resync(n + 1), 2500);
+}
+
+/** Karty Lucky w stawce uratowały przegraną (drugie losowanie): komunikat dopiero po animacji wyniku */
+export function luckySaved() {
+  const t = setInterval(() => {
+    if (animBusy()) return;
+    clearInterval(t);
+    toast('Lucky! Drugie losowanie z karty Lucky w stawce odwróciło wynik.');
+    Sound.gold();
+  }, 400);
+  setTimeout(() => clearInterval(t), MAX_WAIT);
 }
 
 export async function achPoll() {

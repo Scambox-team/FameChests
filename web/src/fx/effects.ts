@@ -8,6 +8,7 @@ import { cardHTML, giftRewrappable, giftWrapHTML, giftWrapped, scratchable } fro
 import { tiltMove, tiltLeave } from '../cards/tilt';
 import { api } from '../api/client';
 import { touch } from '../game/store';
+import { verBoost, verName, verOf } from '../game/versions';
 import { toast } from '../ui/Toaster';
 import { esc, fmt, sleep } from '../lib/format';
 import { Sound } from '../sound/sound';
@@ -291,6 +292,15 @@ export function receiptReveal(drop, { fast = false, auto = false } = {}) {
 
 // ================================================================ PODGLĄD KARTY
 
+// Wersja egzemplarza (Powered Up / Lucky): co daje i skąd wypada
+export function versionRow(uid) {
+  const ver = verOf(uid);
+  if (!ver) return "";
+  const mult = String(S.cfg.cardVersions?.pu?.mult ?? 1.25).replace(".", ",");
+  return `<tr><td>Wersja</td><td><b class="ver-name ver-name-${ver}">${esc(verName(ver))}</b> <span class="muted">${ver === "pu"
+    ? `(HP i ataki ×${mult}; nie zmienia wartości karty; wypada z wymian)` : "(postawiona w kasynie zwiększa szansę wygranej; nie zmienia wartości karty; wypada z wygranych w kasynie)"}</span></td></tr>`;
+}
+
 // Piwna: rodzaj piwa tego egzemplarza (i jak często wypada), a w podglądzie bez egzemplarza - lista wszystkich rodzajów
 export function beerRow(variant, uid) {
   const subs = S.cfg.variants.beer?.subs;
@@ -372,11 +382,12 @@ export function openViewer(pid, variant = "normal", uid: any = null) {
         ${p.subtitle ? `<div class="vi-subtitle">${esc(p.subtitle)}</div>` : ""}
         ${p.desc ? `<p class="vi-desc">${esc(p.desc)}</p>` : ""}
         <table class="vi-table">
-          <tr><td>HP</td><td>${p.hp}</td></tr>
-          ${abilitiesOf(p).map((a, i, all) => `<tr><td>${a.kind !== "off" ? kindIcon(a.kind) + " " : ""}${KIND_LABELS[a.kind] || "Atak"}${all.length > 1 ? " " + (i + 1) : ""}</td><td>${esc(a.name)} <b>${a.value}</b></td></tr>`).join("")}
+          <tr><td>HP</td><td>${verBoost(verOf(uid))(p.hp)}</td></tr>
+          ${abilitiesOf(p).map((a, i, all) => `<tr><td>${a.kind !== "off" ? kindIcon(a.kind) + " " : ""}${KIND_LABELS[a.kind] || "Atak"}${all.length > 1 ? " " + (i + 1) : ""}</td><td>${esc(a.name)} <b>${verBoost(verOf(uid))(a.value)}</b></td></tr>`).join("")}
           <tr><td>Słabość / odporność</td><td>${typeIcon(type.weak)} ×2 · ${typeIcon(type.resist)} −20</td></tr>
           <tr><td>Wartość</td><td><b>${fmt(cardValue(pid, variant))}</b> <span class="muted">(×${String(S.cfg.variants[variant].mult).replace(".", ",")})</span></td></tr>
           ${beerRow(variant, uid)}
+          ${versionRow(uid)}
           ${isSpecialCard(p) ? `<tr><td>Karta specjalna</td><td>tylko w wariancie ${esc(variantName(p.fixedVariant))} · ${sellableCard(p) ? "można ją sprzedać grze, nie da się jej postawić ani zużyć" : "nie da się jej sprzedać grze, postawić ani zużyć"}</td></tr>`
             : `<tr><td>Szansa z 1 skrzynki</td><td>${chance ? "1 na " + Math.round(1 / chance).toLocaleString("pl-PL") : "—"}</td></tr>`}
           ${cratesRow}

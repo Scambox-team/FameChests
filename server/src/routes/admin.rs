@@ -1349,6 +1349,49 @@ pub struct ChestsRequest {
     count: Option<i64>,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct GiveCardRequest {
+    person: String,
+    variant: String,
+    /// wersja karty: puste = brak, "pu" Powered Up, "lucky" Lucky
+    ver: String,
+    count: i64,
+}
+
+/// Admin daje graczowi karty (w wybranym wariancie i z wersją) - do testów wersji kart i prezentów. Źródło "casino" = bez wpisu do Hall of Fame.
+pub async fn admin_give_card(
+    State(st): State<AppState>,
+    Admin(me): Admin,
+    Path(uid): Path<i64>,
+    JsonBody(req): JsonBody<GiveCardRequest>,
+) -> Res {
+    let cat = st.cat();
+    let Some(p) = cat.person(&req.person) else { return bad("Nie ma takiej karty") };
+    let variant = if req.variant.is_empty() { "normal" } else { req.variant.as_str() };
+    if !g().is_variant(variant) {
+        return bad("Nie ma takiego wariantu");
+    }
+    if !req.ver.is_empty() && !crate::versions::is_version(&req.ver) {
+        return bad("Nie ma takiej wersji karty");
+    }
+    if !(1..=20).contains(&req.count) {
+        return bad("Ilość kart: od 1 do 20");
+    }
+    let mut tx = st.db.begin().await?;
+    let Some(target) = user_by_id(&mut tx, uid).await? else { return fail(StatusCode::NOT_FOUND, "Nie ma takiego gracza") };
+    for _ in 0..req.count {
+        let item = insert_for(&mut tx, &cat, uid, target.hidden_from_ranking(), &p.id, variant, "casino").await?;
+        if !req.ver.is_empty() {
+            crate::versions::set(&mut tx, item.id, &req.ver).await?;
+        }
+    }
+    mark_money_generated(&mut tx, uid).await?;
+    log_admin(&mut tx, &me, "give_card", Some(uid), &format!("{} × {} ({variant}{})", req.count, p.name, if req.ver.is_empty() { String::new() } else { format!(", {}", req.ver) })).await?;
+    tx.commit().await?;
+    ok(json!({"ok": true}))
+}
+
 pub async fn admin_give_chests(
     State(st): State<AppState>,
     Admin(me): Admin,

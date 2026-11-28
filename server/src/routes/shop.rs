@@ -110,6 +110,8 @@ pub struct ConfigResponse<'a> {
     special_variants: &'a [String],
     special_sources: &'a Value,
     casino_special: &'a Value,
+    /// wersje kart (Powered Up, Lucky): nazwy, mnożnik, szanse
+    card_versions: &'a Value,
     /// warianty: ustawienia i wydarzenia, kreator, naklejki, easter egg (routes/variants.rs)
     #[serde(flatten)]
     variant_extras: serde_json::Map<String, Value>,
@@ -175,6 +177,7 @@ pub async fn config(State(st): State<AppState>, Me(me): Me) -> Res {
         special_variants: &g.special_variants,
         special_sources: &g.special_sources_json,
         casino_special: &g.casino_special_json,
+        card_versions: &g.card_versions_json,
         variant_extras: super::variants::config_extras(&cx.st, &cx.cat, cx.me.admin()),
         sticker_crates: super::stickers::crates_json(),
     })
@@ -646,6 +649,8 @@ struct UpgradeResponse {
     special: Option<NewItem>,
     consumed: Vec<i64>,
     discovered: Vec<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    lucky: bool,
     state: GameState,
 }
 
@@ -694,8 +699,15 @@ pub async fn upgrade(State(st): State<AppState>, Me(me): Me, JsonBody(req): Json
         return bad("Nie ma tak drogiej karty - wybierz mniejszy mnożnik");
     };
     let chance = g.upgrade_max.min(stake as f64 / goal as f64 * g.upgrade_edge);
-    let roll = random();
-    let win = roll < chance;
+    let mut roll = random();
+    let mut win = roll < chance;
+    // karty Lucky we wkładzie: nieudane ulepszenie może dostać drugie losowanie
+    let mut lucky = false;
+    if !win && crate::versions::second_chance(crate::versions::lucky_share(&mut tx, &cx.cat, &req.ids).await?) {
+        roll = random();
+        win = roll < chance;
+        lucky = win;
+    }
     delete_items(&mut tx, cx.uid(), &req.ids).await?;
     let (item, special, discovered) = if win {
         let item = insert_item(&mut tx, &cx, &target.id, &variant, "upgrade").await?;
@@ -713,7 +725,7 @@ pub async fn upgrade(State(st): State<AppState>, Me(me): Me, JsonBody(req): Json
     let state = get_state(&mut tx, cx.uid()).await?;
     tx.commit().await?;
     metrics::counter!("scambox_forge_total", "kind" => if win { "upgrade_won" } else { "upgrade_lost" }).increment(1);
-    ok(UpgradeResponse { win, chance, roll, goal, item, special, consumed: req.ids, discovered, state })
+    ok(UpgradeResponse { win, chance, roll, goal, item, special, consumed: req.ids, discovered, lucky, state })
 }
 
 // ---------------------------------------------------------------- codzienna nagroda

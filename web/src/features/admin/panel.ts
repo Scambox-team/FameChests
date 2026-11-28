@@ -683,7 +683,7 @@ export function startPanel() {
         <span class="a-chests">${chestTxt(u)}</span>
         <span class="a-user-actions">
           ${can("users") ? '<button class="btn tiny" data-uact="cards">Karty</button>' : ""}
-          ${can("economy") ? '<button class="btn tiny" data-uact="chests">Skrzynki</button>' : ""}
+          ${can("economy") ? '<button class="btn tiny" data-uact="chests">Skrzynki</button><button class="btn tiny" data-uact="giveCard" title="Daj karty w wybranym wariancie i z wersją (Powered Up / Lucky)">Daj kartę</button>' : ""}
           ${can("users") ? '<button class="btn tiny" data-uact="access">Dostęp</button>' : ""}
           ${can("economy") ? '<button class="btn tiny" data-uact="money">Pieniądze</button><button class="btn tiny" data-uact="euro" title="Dodaj albo odejmij euro (waluta na kosmetyki; nie wyklucza z rankingu)">Euro</button>' : ""}
           ${can("accounts") ? `<button class="btn tiny" data-uact="resetLink" title="Wyślij mail z linkiem do ustawienia nowego hasła">Reset hasła</button>
@@ -902,7 +902,7 @@ export function startPanel() {
   // ================================================================ DZIENNIK ADMINÓW
   
   const LOG_ACTIONS = {
-    money: "Pieniądze", chests: "Skrzynki", cards_delete: "Usunięte karty", access: "Dostęp do skrzynek",
+    money: "Pieniądze", chests: "Skrzynki", give_card: "Karty dla gracza", cards_delete: "Usunięte karty", access: "Dostęp do skrzynek",
     ban: "Blokada", unban: "Odblokowanie", message_image: "Zdjęcie wiadomości", message_image_delete: "Usunięcie zdjęcia wiadomości", admin_grant: "Dał admina", admin_revoke: "Odebrał admina", role_save: "Zapisał rangę", radio_album_save: "Zapis albumu radia", radio_album_delete: "Usunięcie albumu radia", radio_track_add: "Dodanie utworu radia", radio_track_save: "Zapis utworu radia", radio_track_delete: "Usunięcie utworu radia", radio_order: "Kolejność w radiu", theme_save: "Ustawienia motywu", role_delete: "Usunął rangę", role_assign: "Nadał rangę",
     password: "Zmiana hasła (stara akcja)", password_link: "Link do resetu hasła", email_change: "Zmiana emaila gracza", email_template_save: "Zapis szablonu maila", email_template_reset: "Przywrócenie szablonu maila",user_delete: "Usunięte konto", ranking_hide: "Ukrył w rankingu", ranking_show: "Pokazał w rankingu",
     crate_save: "Zapis skrzynki", crate_delete: "Usunięcie skrzynki", crate_restore: "Przywrócenie skrzynki",
@@ -942,6 +942,7 @@ export function startPanel() {
     const id = row.dataset.uid, name = row.dataset.name;
     try {
       if (act === "chests") return openChestDialog(id, name);
+      if (act === "giveCard") return openGiveCardDialog(id, name);
       if (act === "cards") return openUserCards(id, name);
       if (act === "access") return openAccessDialog(id, name);
       if (act === "ban") {
@@ -1004,6 +1005,38 @@ Gracz BEZ e-maila na koncie (np. zgubił hasło przed dodaniem e-maila): wpisz a
     } catch (e) { toast(e.message, true); }
   }
   
+  // karty z wersją dla gracza (testy wersji kart i prezenty): karta, wariant, wersja (Powered Up / Lucky), ilość
+  function openGiveCardDialog(id, name) {
+    const cards = (A.cat.cards || []).filter(c => !c.deleted);
+    const variants = Object.entries(A.cat.variants).filter(([, x]) => !x.combo);
+    const vers = A.cat.cardVersions || { pu: { name: "Powered Up" }, lucky: { name: "Lucky" } };
+    const dlg = modalDialog(`
+      <form class="a-chest-form">
+        <h3>Karty dla: ${esc(name)}</h3>
+        <div class="a-grid">
+          <label class="wide">Karta<input type="text" name="card" list="a-gc-cards" placeholder="Wpisz nazwę karty…" required autocomplete="off"></label>
+          <datalist id="a-gc-cards">${cards.map(c => `<option value="${esc(c.name)}">`).join("")}</datalist>
+          <label>Wariant<select name="variant">${variants.map(([k, v]) => `<option value="${esc(k)}">${esc(v.name || k)}</option>`).join("")}</select></label>
+          <label>Wersja<select name="ver"><option value="">Brak</option>${Object.entries(vers).map(([k, v]) => `<option value="${esc(k)}">${esc(v.name)}</option>`).join("")}</select></label>
+          <label>Ilość<input type="number" name="count" value="1" min="1" max="20" required></label>
+        </div>
+        <p class="muted small">Wersja nie zmienia wartości karty. Gracz znajdzie karty w ekwipunku (nie trafiają do Hall of Fame).</p>
+        <div class="a-actions"><button class="btn primary" type="submit">Daj karty</button><button class="btn" type="button" data-x>Anuluj</button></div>
+      </form>`);
+    dlg.querySelector("form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const card = cards.find(c => c.name.toLowerCase() === String(f.card).trim().toLowerCase());
+      if (!card) return toast("Wybierz kartę z listy", true);
+      try {
+        await api(`/api/admin/users/${id}/cards/give`, { method: "POST", json: { person: card.id, variant: f.variant, ver: f.ver, count: parseInt(f.count, 10) } });
+        toast(`Dano ${f.count} × ${card.name}, ${name}`);
+        dlg.remove();
+        loadUsers();
+      } catch (err) { toast(err.message, true); }
+    });
+  }
+
   function openChestDialog(id, name) {
     const u = A.users.find(x => String(x.id) === String(id));
     const dlg = document.createElement("div");

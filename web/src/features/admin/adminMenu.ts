@@ -16,6 +16,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
     G('warianty', 'Warianty', 'Wyglądy kart, gdzie wypadają, wydarzenia', '/variants', 'catalog'),
     G('naklejki', 'Naklejki na wariantach', 'Naklejki będące wyglądem wariantu karty (np. MLG) - nie mają nic wspólnego z naklejkami graczy', '/stickers', 'catalog'),
     G('gnaklejki', 'Naklejki dla graczy', 'Kolekcjonerskie naklejki (PNG, rzadkości, warianty foliowana / holo / złota) i skrzynki z naklejkami', '/admin/gstickers', 'catalog'),
+    G('wersje', 'Wersje kart', 'Powered Up i Lucky: podgląd poświaty i efektów na dowolnej karcie, w każdym wariancie', '/admin/versions', 'catalog'),
     G('kreator', 'Kreator wariantów', 'Tworzenie własnych wariantów kart', '/designer', 'catalog'),
     G('specjalne', 'Karty specjalne', 'Wszystkie karty specjalne i ich wyglądy', '/mockups', 'catalog'),
     P('linki', 'Linki do kart specjalnych', 'Adresy, po których gracz dostaje kartę specjalną', 'content'),

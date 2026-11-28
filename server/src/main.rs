@@ -47,6 +47,7 @@ mod stickers;
 mod text;
 mod tokens;
 mod variants;
+mod versions;
 mod web;
 
 use std::net::SocketAddr;

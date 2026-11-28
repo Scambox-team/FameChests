@@ -165,7 +165,8 @@ pub async fn settle_my_horses(cx: &Ctx) -> Res<()> {
                 ("refund", 0, json!({}))
             } else {
                 let pays = if b.pays != 0.0 { b.pays } else { horse_list(&mut tx).await?[b.horse as usize].pays };
-                let won = pay_out(&mut tx, cx, (b.stake as f64 * pays).round() as i64, "casino").await?;
+                let luck = crate::versions::lucky_share(&mut tx, &cx.cat, &ids).await?;
+                let won = pay_out(&mut tx, cx, (b.stake as f64 * pays).round() as i64, "casino", luck == 0.0).await?;
                 ("won", won.payout, json!({"items": won.items, "money": won.money, "special": won.special}))
             }
         } else {
@@ -410,6 +411,8 @@ struct SoloResponse {
     special: Option<Option<crate::game::NewItem>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     consumed: Option<Vec<i64>>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    lucky: bool,
     state: crate::game::GameState,
 }
 
@@ -426,12 +429,19 @@ pub async fn casino_horses_solo(State(st): State<AppState>, Me(me): Me, JsonBody
     let rows = take_my_items(&mut tx, &cx.cat, cx.uid(), &req.ids, Use::Stake).await?;
     let stake: i64 = rows.iter().map(|r| row_value(&cx.cat, r)).sum();
     let staked: Vec<(String, String)> = rows.iter().map(|r| (r.person_id.clone(), r.variant.clone())).collect();
-    let race = simulate(rand::random::<u64>() >> 1, &[]);
+    let mut race = simulate(rand::random::<u64>() >> 1, &[]);
+    // karty Lucky w stawce: przegrany wyścig może dostać drugie losowanie
+    let luck = crate::versions::lucky_share(&mut tx, &cx.cat, &req.ids).await?;
+    let mut lucky = false;
+    if race.winner >= 0 && race.winner != horse as i64 && crate::versions::second_chance(luck) {
+        race = simulate(rand::random::<u64>() >> 1, &[]);
+        lucky = race.winner == horse as i64;
+    }
     let (win, refund) = (race.winner == horse as i64, race.winner < 0);
     let (mut items, mut money, mut payout, mut special, mut consumed) = (None, None, None, None, None);
     if win {
         let pays = horse_list(&mut tx).await?[horse].pays;
-        let won = pay_out(&mut tx, &cx, (stake as f64 * pays).round() as i64, "casino").await?;
+        let won = pay_out(&mut tx, &cx, (stake as f64 * pays).round() as i64, "casino", luck == 0.0).await?;
         (items, money, payout, special) = (Some(won.items), Some(won.money), Some(won.payout), Some(won.special));
     } else if !refund {
         delete_items(&mut tx, cx.uid(), &req.ids).await?;
@@ -442,7 +452,7 @@ pub async fn casino_horses_solo(State(st): State<AppState>, Me(me): Me, JsonBody
     }
     let state = get_state(&mut tx, cx.uid()).await?;
     tx.commit().await?;
-    ok(SoloResponse { race, horse, stake, win, refund, items, money, payout, special, consumed, state })
+    ok(SoloResponse { race, horse, stake, win, refund, items, money, payout, special, consumed, lucky, state })
 }
 
 #[derive(Deserialize, Default)]

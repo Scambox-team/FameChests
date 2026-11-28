@@ -3268,6 +3268,18 @@
   "per": 50000,
   "max": 0.05
  },
+ "cardVersions": {
+  "pu": {
+   "name": "Powered Up",
+   "tradeChance": 0.08,
+   "mult": 1.25
+  },
+  "lucky": {
+   "name": "Lucky",
+   "casinoChance": 0.04,
+   "reroll": 0.35
+  }
+ },
  "secondAttacks": {
   "pl_malysz": [
    "Bułka z bananem",
@@ -4100,6 +4112,17 @@
   "expireHours": 24
  },
  "patchNotes": [
+  {
+   "v": 39,
+   "date": "2026-11-28",
+   "title": "Wersje kart: Powered Up i Lucky",
+   "items": [
+    "<b>Wersje kart</b> to nowość obok wariantów: karta może mieć wariant (np. Złota) i do tego wersję. Wersja <b>nie zmienia wartości karty</b>, tylko dokłada coś od siebie, a wokół karty świeci się poświata z cząsteczkami.",
+    "<b>Powered Up</b> (fioletowa poświata): karta, którą dostajesz w wymianie od drugiego gracza, ma szansę stać się Powered Up. Taka karta ma <b>podwyższone HP i ataki</b>.",
+    "<b>Lucky</b> (zielona poświata): karta wygrana w kasynie bywa Lucky. Postawiona w kasynie (ruletka, bandyta, plinko, blackjack, wyścig solo, ulepszacz) <b>zwiększa szansę wygranej</b>: przegrana dostaje drugie losowanie. Z gry, w której postawiłeś kartę Lucky, nie wypadnie kolejna Lucky.",
+    "W ekwipunku możesz filtrować karty po wersji, a karty z wersją nie sprzedają się hurtem razem z duplikatami."
+   ]
+  },
   {
    "v": 38,
    "date": "2026-11-27",

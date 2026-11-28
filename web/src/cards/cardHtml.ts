@@ -12,6 +12,7 @@ import { drawingVersions } from './drawingVersions';
 import { use3D } from '../three/support';
 import { warmFont } from '../styles/theme';
 import { userStickers } from '../features/stickers/stickers';
+import { verOf, verBoost, verBoosted, versionLayer } from '../game/versions';
 
 const VARIANT_TAGS = { chesswhite: "BIAŁA", chessblack: "CZARNA", anime: "🌸 ANIME", rgb: "🌈 RGB", tabloid: "📰 SZOK!", barbie: "💖 BARBIE", hawaii: "🌺 ALOHA", polaroid: "📸 POLAROID", wizytowka: "💼 WIZYTÓWKA", analog: "📼 ANALOG", polska: "🇵🇱 POLSKA", independence: "🇵🇱 1918", sugarcane: "🍬 SUGAR CANE", snow: "❄️ ŚNIEG", ascii: "> ASCII", jelly: "🍬 ŻELKA", hologram: "📡 HOLO", nightsky: "✦ NOCNE NIEBO", crystal: "💠 KRYSZTAŁ", wood: "🪵 DREWNO", dowod: "🪪 DOWÓD", banknote50: "💵 50 ZŁ", banknote100: "💵 100 ZŁ", banknote200: "💵 200 ZŁ", banknote500: "💵 500 ZŁ", ice: "🧊 LÓD", christmas: "🎄 ŚWIĘTA", jolly: "🎅 JOLLY", gwiazdkowy: "⭐ GWIAZDKOWY", tree: "🌲 CHOINKA", gift: "🎁 PREZENT", covid: "😷 COVID-19", claude: "✻ CLAUDE", scratch: "🪙 ZDRAPKA", teletext: "📟 P888", retroos: "💾 OKIENKA 97", receipt: "🧾 PARAGON", tarot: "🔮 TAROT", muertos: "💀 MUERTOS", blank: "🖌️ CZYSTA", bw: "B&W", reverse: "REVERSE", bronze: "BRONZE", silver: "SILVER", platinum: "PLATINUM", steel: "⚙️ STEEL", sapphire: "💙 SAPPHIRE", blackdiamond: "🖤 BLACK DIAMOND", holo: "HOLO", pearl: "🦪 PEARL", gold: "GOLDEN", vintage: "📷 1887", marble: "🏛️ MARBLE", slime: "🟢 SLIME", matte: "MATTE", racing: "🏁 RETRO", bismuth: "🌈 BISMUTH", digital: "💻 DIGITAL", cyber: "🌃 CYBER", fade: "🎨 FADE", wanted: "🤠 WANTED", artdeco: "ART DÉCO", cheese: "🧀 CHEESE", aero: "🫧 AERO", honey: "🍯 HONEY", chinese: "🏮 CHINA", moro: "🪖 MORO", beer: "🍺 BEER", neon: "💡 NEON", electric: "⚡ VOLT", synthwave: "📼 SYNTH", motor: "🏎️ MOTO", toxic: "☢️ TOXIC", pixel: "👾 PIXEL", popart: "💥 POP!", glass: "⛪ VITRAIL", thermal: "🌡️ THERMAL", blueprint: "📐 BLUEPRINT", glitch: "▓ GL1TCH", mosaic: "🧱 MOSAIC", noir: "🕵️ NOIR", chocolate: "🍫 CHOCO", candy: "🍭 CANDY", hollywood: "🎬 1969", cobalt: "🔷 COBALT", banana: "🍌 BANANA", uranium: "☢️ U-238", mercury: "☿ Hg", californium: "⚛️ Cf-252", files: "🗂️ AKTA", copper: "🟠 Cu", reflective: "🦺 HI-VIS", usa: "★ U.S.A. ★", komuna: "★ PRL ★", apollo: "◉ MISJA 69", flag: "FLAG", halloween: "🎃 HALLOWEEN", lantern: "🏮 LAMPION", devil: "😈 DEVIL", joker: "🃏 JOKER", jeans: "👖 DŻINS", ufo: "🛸 ⎍⎎⍜⌰⎍⎅", clear: "🫧 CLEAR", sketch: "✒️ SKETCH", emerald: "💚 EMERALD", amethyst: "💜 AMETHYST", ruby: "❤️ RUBY", mlg: "🎯 MLG", royal: "👑 ROYAL", diamond: "💎 DIAMOND", galaxy: "🌌 GALAXY", negative: "◐ NEGATIVE", prism: "◇ PRYZMAT", antimatter: "⚛ ANTYMATERIA", lonsdaleite: "⬢ LONSDALEIT", rzulty: "💛 RZULTY" };
 
@@ -1501,11 +1502,11 @@ export function flagStyle(p, variant) { return variantParts(variant).includes("f
 // własne napisy na karcie z panelu admina (pole "texts", karty specjalne): T(miejsce, zwykły tekst w HTML)
 export function cardTexts(p) { return (k, html) => p.texts?.[k] != null ? esc(p.texts[k]) : html; }
 
-export function cardHTML(pid, variant = "normal", uid: any = null) {
+export function cardHTML(pid, variant = "normal", uid: any = null, verArg: string | null = null) {
   const p = person(pid);
   const bs = beerSub(variant, uid);
   if (p.masked) return mysteryCardHTML(p);
-  if (p.rarity === "secret") return secretCardHTML(p, variant, uid);
+  if (p.rarity === "secret") return secretCardHTML(p, variant, uid, verArg);
   const r = S.cfg.rarities[p.rarity];
   const type = S.cfg.types[p.type];
   const crate = crateOf(p.crate);
@@ -1513,17 +1514,19 @@ export function cardHTML(pid, variant = "normal", uid: any = null) {
   const cost = type.icon.repeat(Math.min(3, 1 + Math.floor(rarityIdx(p.rarity) / 2)));
   const abils = abilitiesOf(p);
   const T = cardTexts(p), name = p.texts?.name ?? p.name;
+  // wersja karty (Powered Up / Lucky): osobna od wariantu; Powered Up podnosi HP i ataki
+  const ver = verArg === "pu" || verArg === "lucky" ? verArg : verOf(uid), up = verBoost(ver), upCls = verBoosted(ver) ? " ver-boost" : "";
   // napis rzadkości: wariant może mieć własny (UFO - alfabet obcych zamiast "Specjalna")
   const rarityName = variantParts(variant).map(x => S.cfg.variants[x]?.rarityName).find(Boolean) || r.name;
   return `
-  <div class="card r-${p.rarity} ${vClass(variant)}${bs ? " brs-" + bs.id : ""}${p.style ? " vs-" + p.style : ""}${abils.length > 1 ? " two-atk" : ""}${abils.length > 2 ? ` atk-${abils.length}` : ""}" data-pid="${p.id}" data-variant="${variant}"${uid != null ? ` data-uid="${uid}"` : ""}${flagStyle(p, variant)}>
+  <div class="card r-${p.rarity} ${vClass(variant)}${ver ? " ver-" + ver : ""}${bs ? " brs-" + bs.id : ""}${p.style ? " vs-" + p.style : ""}${abils.length > 1 ? " two-atk" : ""}${abils.length > 2 ? ` atk-${abils.length}` : ""}" data-pid="${p.id}" data-variant="${variant}"${uid != null ? ` data-uid="${uid}"` : ""}${flagStyle(p, variant)}>
     <div class="card-inner">
       ${baseVariant(variant) === "reverse" ? '<div class="rev-foil"></div>' : ""}
       ${drawingBG(variant, uid)}${galaxyBG(variant)}${devilBG(variant)}${mlgBG(variant)}${variantBG(variant)}${underStickersHTML(variant, p)}
       ${variantTop(variant, p)}${pxStatus(p, variant)}
       <div class="card-head">
         <span class="card-name">${variantParts(variant).includes("digital") ? `<span class="dg-type" style="--n:${[...name].length}">${esc(name)}</span>` : esc(name)}</span>
-        <span class="card-hp"><small>${T("hpLabel", "HP")}</small>${T("hp", p.hp)}</span>
+        <span class="card-hp${upCls}"><small>${T("hpLabel", "HP")}</small>${T("hp", up(p.hp))}</span>
         <span class="card-type">${T("type", type.icon)}</span>
       </div>
       <div class="card-photo"><img src="${imgUrl(p.id, variant)}" alt="${esc(name)}" loading="lazy" decoding="async" draggable="false"${photoFx(variant)}>${drawingPhoto(variant, uid)}${galaxyPhoto(variant)}${halloweenPhoto(variant)}${mlgPhoto(variant)}${variantPhoto(variant, p, uid)}${userStickers(uid, "photo")}</div>
@@ -1532,7 +1535,7 @@ export function cardHTML(pid, variant = "normal", uid: any = null) {
       ${abils.map((a, i) => `<div class="card-attack${i ? " atk2" : ""}${a.kind !== "off" ? " " + a.kind : ""}">
         <span class="atk-cost">${T(`atk${i + 1}Cost`, a.kind === "off" ? cost + (i ? type.icon : "") : S.cfg.abilityKinds[a.kind]?.icon || "")}</span>
         <span class="atk-name">${T(`atk${i + 1}Name`, esc(a.name))}</span>
-        <span class="atk-dmg">${T(`atk${i + 1}Value`, a.value)}</span>
+        <span class="atk-dmg${upCls}">${T(`atk${i + 1}Value`, up(a.value))}</span>
       </div>`).join("")}
       <div class="card-stats">
         <span>${T("weakLabel", "słabość")}<b>${T("weak", S.cfg.types[type.weak].icon + "×2")}</b></span>
@@ -1544,17 +1547,18 @@ export function cardHTML(pid, variant = "normal", uid: any = null) {
         <span class="card-value">${T("value", fmt(cardValue(pid, variant)))}</span>
       </div>
     </div>
-    ${variantLayers(variant, p, bs)}${giftWrap(variant, uid)}${userStickers(uid, "card")}
+    ${variantLayers(variant, p, bs)}${giftWrap(variant, uid)}${userStickers(uid, "card")}${versionLayer(ver)}
     <div class="shine"></div>
   </div>`;
 }
 
 // TAJNA karta - zupełnie inny układ: pełnoekranowe zdjęcie, aureola, złota animowana ramka
-function secretCardHTML(p, variant, uid = null) {
+function secretCardHTML(p, variant, uid = null, verArg: string | null = null) {
+  const ver = verArg === "pu" || verArg === "lucky" ? verArg : verOf(uid), up = verBoost(ver), upCls = verBoosted(ver) ? " ver-boost" : "";
   const type = S.cfg.types[p.type];
   const crate = crateOf(p.crate);
   return `
-  <div class="card r-secret ${vClass(variant)}" data-pid="${p.id}" data-variant="${variant}"${uid != null ? ` data-uid="${uid}"` : ""}${flagStyle(p, variant)}>
+  <div class="card r-secret ${vClass(variant)}${ver ? " ver-" + ver : ""}" data-pid="${p.id}" data-variant="${variant}"${uid != null ? ` data-uid="${uid}"` : ""}${flagStyle(p, variant)}>
     <div class="sc">
       ${drawingBG(variant, uid)}
       <div class="sc-art"><img src="${imgUrl(p.id, variant)}" alt="${esc(p.name)}" loading="lazy" draggable="false"${photoFx(variant)}>${drawingPhoto(variant, uid)}${variantPhoto(variant, p, uid)}${userStickers(uid, "photo")}</div>
@@ -1565,17 +1569,17 @@ function secretCardHTML(p, variant, uid = null) {
       <div class="sc-top">
         <span class="sc-seal">★</span>
         <span class="sc-name">${esc(p.name)}</span>
-        <span class="sc-hp"><small>HP</small>${p.hp}</span>
+        <span class="sc-hp${upCls}"><small>HP</small>${up(p.hp)}</span>
       </div>
       <div class="sc-panel">
         ${p.subtitle ? `<div class="sc-sub">${esc(p.subtitle)}</div>` : ""}
-        ${abilitiesOf(p).map((a, i) => `<div class="sc-attack${a.kind !== "off" ? " " + a.kind : ""}"><span>${a.kind === "off" ? type.icon.repeat(i ? 2 : 1) : S.cfg.abilityKinds[a.kind]?.icon || ""}</span><span class="sc-atk">${esc(a.name)}</span><b>${a.value}</b></div>`).join("")}
+        ${abilitiesOf(p).map((a, i) => `<div class="sc-attack${a.kind !== "off" ? " " + a.kind : ""}"><span>${a.kind === "off" ? type.icon.repeat(i ? 2 : 1) : S.cfg.abilityKinds[a.kind]?.icon || ""}</span><span class="sc-atk">${esc(a.name)}</span><b class="${upCls.trim()}">${up(a.value)}</b></div>`).join("")}
         <div class="sc-foot"><span>★ TAJNA ★</span><span>${esc(crate.code)} ★${String(p.number).padStart(3, "0")}</span><span class="sc-val">${fmt(cardValue(p.id, variant))}</span></div>
       </div>
       <div class="sc-frame"></div>
       <div class="sc-border"></div>
     </div>
-    ${variantLayers(variant, p)}${giftWrap(variant, uid)}${userStickers(uid, "card")}
+    ${variantLayers(variant, p)}${giftWrap(variant, uid)}${userStickers(uid, "card")}${versionLayer(ver)}
     <div class="shine"></div>
   </div>`;
 }

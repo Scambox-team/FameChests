@@ -34,7 +34,7 @@ function filtered(f: Filters, items: Item[] = S.items) {
   const list = items.filter(i => {
     const p = person(i.person);
     return (f.crate === 'all' || (p.crates || [p.crate]).includes(f.crate)) && (!f.rarity || p.rarity === f.rarity) && cardMatches(i, f.q) &&
-      (f.variant.base === 'fav' ? i.fav : f.variant.base === 'special' ? isSpecial(i.variant) : variantMatches(i.variant, f.variant));
+      (f.variant.base === 'fav' ? i.fav : f.variant.base === 'special' ? isSpecial(i.variant) : f.variant.base === 'pu' || f.variant.base === 'lucky' ? S.ver[i.id] === f.variant.base : variantMatches(i.variant, f.variant));
   });
   const byName = (a: Item, b: Item) => person(a.person).name.localeCompare(person(b.person).name, 'pl');
   if (f.sort.startsWith('dupes')) return sortCards(list, f.sort);
@@ -126,7 +126,7 @@ const OtherTile = memo(function OtherTile({ item, other }: { item: Item; other: 
   const zoom = () => withReveal(other.reveal, () => openViewer(item.person, item.variant));
   return (
     <div className={styles.tile} role="button" tabIndex={0} onClick={zoom} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); zoom(); } }}>
-      <Card person={item.person} variant={item.variant} reveal={other.reveal} />
+      <Card person={item.person} variant={item.variant} ver={S.ver[item.id]} reveal={other.reveal} />
       <button className={`${styles.pin} ${styles.zoom}`} type="button" onClick={e => { e.stopPropagation(); zoom(); }} aria-label="Podgląd karty" title="Podgląd karty"><Maximize2 size={15} /></button>
       {other.canTrade && <button className={`${styles.pin} ${styles.trade}`} type="button" onClick={e => { e.stopPropagation(); other.onTrade(item); }} aria-label="Zaproponuj wymianę za tę kartę" title="Zaproponuj wymianę za tę kartę"><Repeat size={15} /></button>}
       {other.canTrade && other.onBuy && <button className={`${styles.pin} ${styles.buy}`} type="button" onClick={e => { e.stopPropagation(); other.onBuy!(item); }} aria-label="Kup tę kartę" title="Zlecenie kupna tej karty"><ShoppingCart size={15} /></button>}
@@ -160,7 +160,7 @@ export function CardsView({ items, other }: { items: Item[]; other?: OtherMode }
           <option value="all">Wszystkie skrzynki ({items.length})</option>
           {seenCrateList().map(c => <option key={c.id} value={c.id}>{c.short} ({inCrate(c.id)})</option>)}
         </Select>
-        <VariantPicker value={filters.variant} onChange={v => set({ variant: v })} variants={filterVariants(items)} extra={other ? [['special', 'Tylko specjalne']] : [['fav', 'Tylko ulubione'], ['special', 'Tylko specjalne']]} />
+        <VariantPicker value={filters.variant} onChange={v => set({ variant: v })} variants={filterVariants(items)} extra={other ? [['special', 'Tylko specjalne'], ['pu', 'Powered Up'], ['lucky', 'Lucky']] : [['fav', 'Tylko ulubione'], ['special', 'Tylko specjalne'], ['pu', 'Powered Up'], ['lucky', 'Lucky']]} />
         <Select className={styles.sort} value={filters.sort} aria-label="Sortowanie" onChange={e => {
           set({ sort: e.target.value });
           try { localStorage.setItem('invSort', e.target.value); } catch { /* bez zapamiętania */ }

@@ -1,6 +1,8 @@
+import { noteVersions } from '../game/versions';
+
 // Zapytania do serwera gry. POST, gdy jest body; serwer odpowiada JSON-em z polem `error` przy błędzie.
 type Hook = () => void;
-const hooks: { achievements?: Hook; bibi?: Hook; exp?: (n: number) => void } = {};
+const hooks: { achievements?: Hook; bibi?: Hook; lucky?: Hook; exp?: (n: number) => void } = {};
 export const onResponseHeaders = (h: typeof hooks) => Object.assign(hooks, h);
 
 /** Liczba zapytań zmieniających dane w toku: synchronizacja ekwipunku czeka, aż się skończą */
@@ -23,5 +25,7 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   if (gained > 0) hooks.exp?.(gained);
   if (!res.ok) throw new Error(data?.error || 'Błąd serwera');
   if (data === null) throw new Error('Błąd połączenia z serwerem, spróbuj jeszcze raz');
+  noteVersions(data);   // karty z wersją (Powered Up / Lucky): zapamiętane pod numerem egzemplarza
+  if (data.lucky === true) hooks.lucky?.();   // wygrana dzięki drugiemu losowaniu z kart Lucky w stawce
   return data as T;
 }

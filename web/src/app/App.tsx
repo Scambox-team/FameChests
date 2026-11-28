@@ -42,6 +42,7 @@ import { ExpChoiceHost } from '../features/exp/ExpChoice';
 import { StickerEditorHost } from '../features/stickers/StickerEditor';
 import { StickerRevealHost } from '../features/stickers/StickerReveal';
 import { onResponseHeaders } from '../api/client';
+import { luckySaved } from '../features/achievements/popups';
 import { AppShell } from './AppShell';
 import styles from './App.module.css';
 
@@ -72,7 +73,7 @@ function Game() {
   useEffect(() => {
     let stop: undefined | (() => void), alive = true;
     openingHooks.bibiPlay = bibiPlay;
-    onResponseHeaders({ achievements: achPoll, bibi: bibiQueue, exp: expHeader });
+    onResponseHeaders({ achievements: achPoll, bibi: bibiQueue, exp: expHeader, lucky: luckySaved });
     boot().then(me => {
       if (!alive) return;
       noteQuest(me.quest);

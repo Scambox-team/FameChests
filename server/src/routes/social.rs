@@ -347,15 +347,17 @@ async fn get_trade(c: &mut Conn, tid: i64) -> sqlx::Result<Option<Trade>> {
 
 /// Wybiera konkretne karty gracza do oddania (najpierw te spoza gabloty)
 async fn pick_want_items(c: &mut Conn, uid: i64, pid: &str, variant: &str, count: i32) -> sqlx::Result<Option<Vec<i64>>> {
-    let rows = sqlx::query_scalar!(
+    // w pierwszej kolejności karty bez wersji (Powered Up / Lucky oddajemy dopiero, gdy nie ma innych) i spoza gabloty
+    let rows = sqlx::query_scalar::<_, i64>(
         "SELECT i.id FROM items i LEFT JOIN showcase s ON s.item_id = i.id AND s.user_id = i.user_id
+         LEFT JOIN card_versions cv ON cv.item_id = i.id
          WHERE i.user_id = $1 AND i.person_id = $2 AND i.variant = $3
-         ORDER BY (s.item_id IS NOT NULL), i.id LIMIT $4",
-        uid,
-        pid,
-        variant,
-        i64::from(count)
+         ORDER BY (s.item_id IS NOT NULL), (cv.item_id IS NOT NULL), i.id LIMIT $4",
     )
+    .bind(uid)
+    .bind(pid)
+    .bind(variant)
+    .bind(i64::from(count))
     .fetch_all(c)
     .await?;
     Ok((rows.len() == count as usize).then_some(rows))
@@ -648,6 +650,7 @@ async fn trade_accept(st: AppState, me: User, tid: i64) -> Res {
         want.extend(pick_want_items(&mut tx, t.to_id, &r.person_id, &r.variant, r.count).await?.unwrap_or_default());
     }
     // nowy właściciel dostaje karty bez gwiazdki, poza gablotą; tajne karty są dla niego odkryte
+    let mut powered: Vec<i64> = vec![];
     for (ids, uid) in [(&give, t.to_id), (&want, t.from_id)] {
         sqlx::query!("UPDATE items SET user_id = $1, favorite = 0 WHERE id = ANY($2)", uid, ids).execute(&mut *tx).await?;
         sqlx::query!("DELETE FROM showcase WHERE item_id = ANY($1)", ids).execute(&mut *tx).await?;
@@ -657,13 +660,15 @@ async fn trade_accept(st: AppState, me: User, tid: i64) -> Res {
                 discover(&mut tx, uid, &r.person_id).await?;
             }
         }
+        // wersja Powered Up: karta od drugiego gracza z pewną szansą staje się Powered Up (nie dodaje wartości, podnosi HP i ataki)
+        powered.extend(crate::versions::roll_trade(&mut tx, &cat, ids).await?);
     }
     sqlx::query!("UPDATE trades SET status = 'accepted', updated_at = $1 WHERE id = $2", now(), tid).execute(&mut *tx).await?;
     crate::exp::trade_done(&mut tx, t.from_id, t.to_id).await?;
     tx.commit().await?;
     let mut c = st.db.acquire().await?;
     ok(json!({"ok": true, "state": get_state(&mut c, me.id).await?, "items": my_items(&mut c, &cat, me.id).await?,
-              "showcase": showcase_ids(&mut c, me.id).await?}))
+              "showcase": showcase_ids(&mut c, me.id).await?, "powered": powered}))
 }
 
 // ---------------------------------------------------------------- profile, gablota, ranking
@@ -824,6 +829,7 @@ pub async fn profile(State(st): State<AppState>, Me(me): Me, Path(name): Path<St
     for id in showcase_ids(&mut c, u.id).await? {
         showcase.extend(item_by_id(&mut c, id).await?.and_then(|r| item_json(&cat, &r)));
     }
+    crate::versions::attach(&mut c, &mut showcase).await?;
     let relation = relation(&mut c, me.id, u.id).await?;
     // kto widzi ekwipunek (ustawienie konta, domyślnie znajomi): bez zgody lista kart „teraz” jest pusta, klaser (co kiedykolwiek zdobył) zostaje
     let style = crate::cosmetics::style_of(&mut c, u.id).await?;

@@ -55,6 +55,7 @@ pub async fn take_bonus_notes(c: &mut Conn, cat: &Catalog, uid: i64) -> sqlx::Re
     let mut out = vec![];
     for (person_id, variant, role, item_id) in rows {
         let item = item_by_id(&mut *c, item_id).await?.and_then(|r| item_json(cat, &r));
+        let item = crate::versions::attach_opt(&mut *c, item).await?;
         out.push(BonusNote { person_id, variant, role, item });
     }
     Ok(out)

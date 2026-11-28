@@ -7,6 +7,8 @@ interface Props {
   person: string;
   variant?: string;
   uid?: number | null;
+  /** wersja karty (Powered Up / Lucky), gdy karta nie ma numeru egzemplarza (np. cudzy ekwipunek) */
+  ver?: string;
   tilt?: boolean;
   className?: string;
   reveal?: Reveal;
@@ -23,8 +25,8 @@ function useTilt(enabled: boolean) {
 }
 
 /** Karta gry. HTML powstaje raz dla danej karty i wariantu, bo warstwy wariantów mają losowe ozdoby. */
-export const Card = memo(function Card({ person, variant = 'normal', uid = null, tilt = true, className, reveal }: Props) {
+export const Card = memo(function Card({ person, variant = 'normal', uid = null, ver, tilt = true, className, reveal }: Props) {
   const { box, move, leave } = useTilt(tilt);
-  const html = withReveal(reveal, () => cardHTML(person, variant, uid));
+  const html = withReveal(reveal, () => cardHTML(person, variant, uid, ver));
   return <div ref={box} className={className} onPointerMove={move} onPointerLeave={leave} dangerouslySetInnerHTML={{ __html: html }} />;
 });

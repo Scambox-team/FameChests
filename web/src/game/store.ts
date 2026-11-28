@@ -2,6 +2,7 @@
 // Dane stron (rynek, ranking...) idą przez TanStack Query, tu jest tylko to, co gra musi mieć stale pod ręką.
 import { useSyncExternalStore } from 'react';
 import type { Config, GameState, Item, User } from './types';
+import { announceNewVersions } from './versions';
 
 export interface Store {
   cfg: Config;
@@ -16,6 +17,8 @@ export interface Store {
   chests: Record<string, number>;
   drawn: Set<number>;
   scratched: Set<number>;
+  /** wersje kart (Powered Up / Lucky) pod numerem egzemplarza, patrz game/versions.ts */
+  ver: Record<number, string>;
   unwrapped: Set<number>;
   collected: Set<string>;
   badges: { market: number; casino: number; friends: number };
@@ -34,6 +37,7 @@ export const S: Store = {
   chests: {},
   drawn: new Set(),
   scratched: new Set(),
+  ver: {},
   unwrapped: new Set(),
   collected: new Set(),
   badges: { market: 0, casino: 0, friends: 0 },
@@ -56,6 +60,7 @@ export function touch() {
     for (const i of items) { if (seen.has(i.id)) { dup = true; break; } seen.add(i.id); }
     if (dup) { seen.clear(); S.items = items.filter(i => !seen.has(i.id) && seen.add(i.id)); }
   }
+  announceNewVersions();
   version++;
   listeners.forEach(fn => fn());
 }

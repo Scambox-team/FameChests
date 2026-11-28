@@ -56,12 +56,14 @@ export function dupesOf(o: Owned, perVariant = false) {
   if (!sellableCard(S.items.find(i => i.id === o.ids[0])?.person)) return [];
   const favs = new Set(S.items.filter(i => i.fav).map(i => i.id));
   const keepOne = (ids: number[]) => ids.find(id => favs.has(id)) ?? ids[0];
-  const drawn = o.ids.filter(id => S.drawn.has(id));
+  // czystych kartek z rysunkiem i kart z wersją (Powered Up / Lucky) nie sprzedajemy hurtem
+  const held = (id: number) => S.drawn.has(id) || !!S.ver[id];
+  const drawn = o.ids.filter(held);
   const items = new Map(S.items.map(i => [i.id, i]));
-  const free = o.ids.filter(id => !S.drawn.has(id));
+  const free = o.ids.filter(id => !held(id));
   const byKey = new Map<string, number[]>();
   free.forEach(id => { const k = dupKey(items.get(id)); byKey.set(k, [...(byKey.get(k) || []), id]); });
-  const best = (o.byVar[o.best] || []).filter(id => !S.drawn.has(id));
+  const best = (o.byVar[o.best] || []).filter(id => !held(id));
   const keep = new Set([...drawn, ...(perVariant ? [...byKey.values()].map(keepOne) : drawn.length ? [] : [keepOne(best.length ? best : free)])]);
   return o.ids.filter(id => !keep.has(id) && !favs.has(id));
 }

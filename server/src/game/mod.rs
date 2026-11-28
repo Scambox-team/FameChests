@@ -249,6 +249,9 @@ pub struct ItemJson {
     pub value: i64,
     pub created: f64,
     pub fav: bool,
+    /// wersja karty (Powered Up, Lucky) - osobna od wariantu, patrz versions.rs; dopisuje `versions::attach`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ver: Option<String>,
 }
 
 pub fn item_json(cat: &Catalog, r: &ItemRow) -> Option<ItemJson> {
@@ -261,6 +264,7 @@ pub fn item_json(cat: &Catalog, r: &ItemRow) -> Option<ItemJson> {
         variant,
         created: r.created_at,
         fav: r.favorite != 0,
+        ver: None,
     })
 }
 
@@ -278,6 +282,8 @@ pub struct NewItem {
     pub created: f64,
     pub fav: bool,
     pub first: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ver: Option<String>,
 }
 
 pub async fn my_items(c: &mut Conn, cat: &Catalog, uid: i64) -> sqlx::Result<Vec<ItemJson>> {
@@ -286,9 +292,11 @@ pub async fn my_items(c: &mut Conn, cat: &Catalog, uid: i64) -> sqlx::Result<Vec
         "SELECT id, person_id, variant, favorite, created_at FROM items WHERE user_id = $1 ORDER BY id DESC",
         uid
     )
-    .fetch_all(c)
+    .fetch_all(&mut *c)
     .await?;
-    Ok(rows.iter().filter_map(|r| item_json(cat, r)).collect())
+    let mut items: Vec<ItemJson> = rows.iter().filter_map(|r| item_json(cat, r)).collect();
+    crate::versions::attach(c, &mut items).await?;
+    Ok(items)
 }
 
 pub async fn item_by_id(c: &mut Conn, id: i64) -> sqlx::Result<Option<ItemRow>> {
@@ -369,7 +377,18 @@ pub async fn insert_for(
         created: now,
         fav: false,
         first,
+        ver: None,
     })
+}
+
+/// Nowa karta z wersją (Lucky z kasyna): `insert_item` + zapis wersji przy egzemplarzu
+pub async fn insert_item_ver(c: &mut Conn, cx: &Ctx, pid: &str, variant: &str, source: &str, ver: Option<&str>) -> sqlx::Result<NewItem> {
+    let mut item = insert_item(c, cx, pid, variant, source).await?;
+    if let Some(v) = ver {
+        crate::versions::set(c, item.id, v).await?;
+        item.ver = Some(v.to_owned());
+    }
+    Ok(item)
 }
 
 /// Odblokowanie motywu Frutiger Aero (wylosowana karta z wariantem aero); raz, w transakcji tworzącej kartę
