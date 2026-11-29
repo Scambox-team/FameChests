@@ -41,6 +41,8 @@ pub struct HeroUser {
     pub avatar_card: Option<String>,
     pub avatar_rarity: Option<String>,
     pub avatar_variant: Option<String>,
+    pub avatar_img: Option<String>,
+    pub frame_img: Option<String>,
 }
 
 impl From<UserView> for Hero {
@@ -52,6 +54,8 @@ impl From<UserView> for Hero {
             avatar_card: u.avatar_card,
             avatar_rarity: u.avatar_rarity,
             avatar_variant: u.avatar_variant,
+            avatar_img: u.avatar_img,
+            frame_img: u.frame_img,
         })
     }
 }

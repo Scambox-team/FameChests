@@ -6,7 +6,7 @@ import { Sound } from '../../sound/sound';
 import { toast } from '../../ui/Toaster';
 import './arena.css';
 
-export interface Hero { id?: number; username: string; bot?: boolean; avatarCard?: string | null; avatarRarity?: string | null; avatarVariant?: string | null }
+export interface Hero { id?: number; username: string; bot?: boolean; avatarCard?: string | null; avatarRarity?: string | null; avatarVariant?: string | null; avatarImg?: string | null; frameImg?: string | null }
 export interface ChallengeView { id: string; from: Hero; to: Hero; status: string; battle: string | null; left: number }
 export interface RewardView { money: number; exp: boolean; pvpWins: number; botWins: number; dailyPvp: number; dailyBot: number; rewardPvp: number; rewardBot: number; note: string | null }
 export interface Inbox { incoming: ChallengeView[]; outgoing: ChallengeView | null; battle: { id: string; mode: string } | null; rewards: RewardView }

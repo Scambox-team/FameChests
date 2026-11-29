@@ -83,6 +83,7 @@ impl User {
             avatar_rarity: card.map(|p| cat.people[p].rarity.clone()),
             avatar_variant: card.map(|_| self.avatar_variant().to_owned()),
             avatar_img: crate::cosmetics::avatar_url(self.id),
+            frame_img: crate::cosmetics::frame_url(self.id),
         }
     }
 }
@@ -99,6 +100,8 @@ pub struct UserView {
     pub avatar_variant: Option<String>,
     /// własne zdjęcie profilowe z kosmetyków (adres obrazka); zastępuje zdjęcie z karty
     pub avatar_img: Option<String>,
+    /// obramówka zdjęcia profilowego z kosmetyków (adres obrazka), rysowana nad zdjęciem wszędzie, gdzie je widać
+    pub frame_img: Option<String>,
 }
 
 pub async fn find_user(c: &mut crate::db::Conn, name: &str) -> sqlx::Result<Option<User>> {

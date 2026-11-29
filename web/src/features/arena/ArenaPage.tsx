@@ -433,14 +433,17 @@ function Match({ id, onLeave, onOpen }: { id: string; onLeave: () => void; onOpe
   };
 
   const plate = (side: 'me' | 'foe') => {
-    const s = b.sides[side], h = b.heroes[side] as { username: string; bot?: boolean; avatarCard?: string | null };
+    const s = b.sides[side], h = b.heroes[side] as { username: string; bot?: boolean; avatarCard?: string | null; avatarImg?: string | null; frameImg?: string | null };
     const active = b.active === side && !b.over;
     const moneyFl = floats.filter(f => !f.uid && f.side === side);
     return (
       <section className={`ar-plate ${side}${active ? ' active' : ''}`} aria-label={side === 'me' ? 'Ty' : 'Rywal'}>
-        <div className="ar-portrait">
-          {h.bot ? <Bot size={30} /> : h.avatarCard ? <img src={`/avatar/${encodeURIComponent(h.username)}?c=${encodeURIComponent(h.avatarCard)}`} alt="" />
-            : <span>{(h.username || '?').slice(0, 1).toUpperCase()}</span>}
+        <div className="ar-portrait-box">
+          <div className="ar-portrait">
+            {h.bot ? <Bot size={30} /> : h.avatarImg ? <img src={h.avatarImg} alt="" /> : h.avatarCard ? <img src={`/avatar/${encodeURIComponent(h.username)}?c=${encodeURIComponent(h.avatarCard)}`} alt="" />
+              : <span>{(h.username || '?').slice(0, 1).toUpperCase()}</span>}
+          </div>
+          {!h.bot && h.frameImg && <img className="ar-portrait-frame" src={h.frameImg} alt="" draggable={false} />}
         </div>
         <div className="ar-plate-body">
           <div className="ar-plate-name" {...(h.bot ? {} : { "data-player": h.username })}>{h.username}</div>

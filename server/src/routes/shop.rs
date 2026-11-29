@@ -331,6 +331,8 @@ struct TopDropUser {
     avatar_card: Option<String>,
     avatar_rarity: Option<String>,
     avatar_variant: String,
+    avatar_img: Option<String>,
+    frame_img: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -350,8 +352,8 @@ pub async fn crate_top_drops(State(st): State<AppState>, Me(_me): Me, Path(crate
     };
     let min = TOP_DROP_MULT * cr.price;
     let mut c = st.db.acquire().await?;
-    let rows: Vec<(String, String, i64, f64, String, String, String)> = sqlx::query_as(
-        "SELECT d.person_id, d.variant, d.value, d.created_at, u.username, u.avatar_card, u.avatar_variant \n         FROM crate_drops d JOIN users u ON u.id = d.user_id \n         WHERE d.crate_id = $1 AND d.value >= $2 AND u.banned = 0 AND u.ranking_hidden = 0 AND u.money_generated = 0 \n         ORDER BY d.id DESC LIMIT $3",
+    let rows: Vec<(String, String, i64, f64, String, String, String, i64)> = sqlx::query_as(
+        "SELECT d.person_id, d.variant, d.value, d.created_at, u.username, u.avatar_card, u.avatar_variant, u.id \n         FROM crate_drops d JOIN users u ON u.id = d.user_id \n         WHERE d.crate_id = $1 AND d.value >= $2 AND u.banned = 0 AND u.ranking_hidden = 0 AND u.money_generated = 0 \n         ORDER BY d.id DESC LIMIT $3",
     )
     .bind(&cr.id)
     .bind(min)
@@ -361,7 +363,7 @@ pub async fn crate_top_drops(State(st): State<AppState>, Me(_me): Me, Path(crate
     let drops: Vec<TopDrop> = rows
         .into_iter()
         .filter(|r| cat.person(&r.0).is_some())
-        .map(|(person, variant, value, at, username, avatar_card, avatar_variant)| {
+        .map(|(person, variant, value, at, username, avatar_card, avatar_variant, uid)| {
             let avatar = cat.person(&avatar_card);
             TopDrop {
                 person,
@@ -373,6 +375,8 @@ pub async fn crate_top_drops(State(st): State<AppState>, Me(_me): Me, Path(crate
                     avatar_card: avatar.map(|a| a.id.clone()),
                     avatar_rarity: avatar.map(|a| a.rarity.clone()),
                     avatar_variant: if g().is_variant(&avatar_variant) { avatar_variant } else { "normal".into() },
+                    avatar_img: crate::cosmetics::avatar_url(uid),
+                    frame_img: crate::cosmetics::frame_url(uid),
                 },
             }
         })

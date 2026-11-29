@@ -1,7 +1,7 @@
 //! Kosmetyki profilu: cztery rodzaje na JEDNEJ zasadzie (jeden katalog, jedna tabela odblokowań, jeden wybór gracza).
 //!
 //! - `mini`  - tło miniprofilu (okienko po najechaniu na nazwę gracza), 600 x 400 px,
-//! - `frame` - obramówka zdjęcia profilowego, 256 x 256 px, przezroczysty środek (zdjęcie widać w środku),
+//! - `frame` - obramówka zdjęcia profilowego, 256 x 256 px (zdjęcie gracza leży pod nią, przezroczystość środka sprawdza admin sam),
 //! - `bg`    - tło całej strony profilu `/player/<nazwa>`, 1600 x 900 px,
 //! - `avatar` - własne zdjęcie profilowe (sklep), 256 x 256 px, statyczne albo animowane; zdjęcie z karty zostaje darmowe.
 //!
@@ -113,7 +113,7 @@ impl Kind {
         let (w, h) = self.size_at(res);
         let extra = match self {
             Kind::Mini => "Proporcje 3:2. Pod tekstem leży przyciemniająca warstwa w kolorach motywu, więc obrazek może być jaskrawy.",
-            Kind::Frame => "Kwadrat; środek (około 40% szerokości) MUSI być przezroczysty - tam widać zdjęcie gracza. Ozdoba leży na brzegach.",
+            Kind::Frame => "Kwadrat. Zdjęcie gracza leży pod obramówką (zajmuje ok. 70% jej szerokości), więc środek najlepiej zostawić przezroczysty - tego serwer nie sprawdza.",
             Kind::Bg => "Proporcje 16:9. Na obrazku leży warstwa w kolorach motywu, więc tekst zostaje czytelny.",
             Kind::Avatar => "Kwadrat; grafika jest przycinana do koła, więc ważne rzeczy daj na środku. To własne zdjęcia profilowe (sklep), inne niż zdjęcia z kart, które są darmowe.",
         };
@@ -354,6 +354,26 @@ pub fn set_avatar(uid: i64, id: &str) {
     }
 }
 
+/// Obramówki w użyciu: gracz -> id kosmetyku (w pamięci z tego samego powodu co `AVATARS`: `User::view` jest synchroniczne)
+static FRAMES: LazyLock<RwLock<std::collections::HashMap<i64, String>>> = LazyLock::new(|| RwLock::new(std::collections::HashMap::new()));
+
+/// Adres obramówki zdjęcia profilowego gracza (tylko jeśli kosmetyk istnieje, jest włączony i jest rodzaju `frame`) - idzie w KAŻDEJ odpowiedzi
+/// z graczem (`UserView::frame_img`: ranking, znajomi, rynek, gry, pasek boczny), więc ramka jest widoczna wszędzie tam, gdzie jest zdjęcie
+pub fn frame_url(uid: i64) -> Option<String> {
+    let id = FRAMES.read().get(&uid).cloned()?;
+    get(&id).filter(|c| c.enabled && c.kind == Kind::Frame).map(|c| c.url())
+}
+
+/// Zmiana obramówki gracza (puste id = bez obramówki)
+pub fn set_frame(uid: i64, id: &str) {
+    let mut m = FRAMES.write();
+    if id.is_empty() {
+        m.remove(&uid);
+    } else {
+        m.insert(uid, id.to_owned());
+    }
+}
+
 static REGISTRY: LazyLock<RwLock<Arc<Vec<Cosmetic>>>> = LazyLock::new(|| RwLock::new(Arc::new(vec![])));
 
 /// Cały katalog (migawka), posortowany: rodzaj, kolejność, nazwa
@@ -409,6 +429,8 @@ pub async fn reload(c: &mut Conn) -> sqlx::Result<()> {
     *REGISTRY.write() = Arc::new(all);
     let worn: Vec<(i64, String)> = sqlx::query_as("SELECT user_id, avatar FROM user_profile_style WHERE avatar <> ''").fetch_all(&mut *c).await?;
     *AVATARS.write() = worn.into_iter().collect();
+    let framed: Vec<(i64, String)> = sqlx::query_as("SELECT user_id, frame FROM user_profile_style WHERE frame <> ''").fetch_all(&mut *c).await?;
+    *FRAMES.write() = framed.into_iter().collect();
     Ok(())
 }
 
@@ -620,22 +642,9 @@ fn is_animated(fmt: Format, b: &[u8]) -> bool {
     }
 }
 
-/// Środek obramówki ma być przezroczysty: centralny kwadrat (30-70% boków) w co najmniej 90% bez krycia, a całość nie może być pusta
-fn frame_center_clear(im: &image::RgbaImage) -> Result<(), String> {
+/// Obramówka nie może być pusta (całkiem przezroczysta). Czy środek jest przezroczysty, kontroluje admin: serwer tego nie wymaga
+fn frame_not_empty(im: &image::RgbaImage) -> Result<(), String> {
     let (w, h) = im.dimensions();
-    let (x0, x1, y0, y1) = (w * 3 / 10, w * 7 / 10, h * 3 / 10, h * 7 / 10);
-    let (mut clear, mut total) = (0u32, 0u32);
-    for y in y0..y1 {
-        for x in x0..x1 {
-            total += 1;
-            if im.get_pixel(x, y)[3] < 32 {
-                clear += 1;
-            }
-        }
-    }
-    if total == 0 || clear * 10 < total * 9 {
-        return Err("Środek obramówki musi być przezroczysty (tam widać zdjęcie gracza)".into());
-    }
     let visible = im.pixels().filter(|p| p[3] > 128).count();
     if visible * 100 < (w * h) as usize {
         return Err("Obramówka jest pusta - nic na niej nie widać".into());
@@ -644,7 +653,7 @@ fn frame_center_clear(im: &image::RgbaImage) -> Result<(), String> {
 }
 
 /// Sprawdza wgrany plik dla rodzaju kosmetyku: rozmiar pliku, format (po nagłówku, nie po nazwie), DOKŁADNE wymiary, a dla obramówki
-/// przezroczysty środek. Statyczne obrazki zamienia na WebP, animacje zostawia bez zmian.
+/// że nie jest pusta. Statyczne obrazki zamienia na WebP, animacje zostawia bez zmian.
 pub fn process_image(kind: Kind, blob: &[u8]) -> Result<Processed, String> {
     process_image_at(kind, 1, blob)
 }
@@ -679,7 +688,7 @@ pub fn process_image_at(kind: Kind, res: i32, blob: &[u8]) -> Result<Processed, 
     }
     let im = crate::images::decode(blob)?;
     if kind == Kind::Frame {
-        frame_center_clear(&im.to_rgba8())?;
+        frame_not_empty(&im.to_rgba8())?;
     }
     let colors = detect_colors(&im.to_rgba8());
     // bez zmniejszania: wymiary już sprawdzone, a wyższa rozdzielczość ma zostać (domyślny limit 1600 px zepsułby ×2 i ×3)
@@ -754,16 +763,17 @@ mod tests {
         assert!(process_image(Kind::Bg, &png(1600, 899, solid)).unwrap_err().contains("1600 × 900"));
         assert!(process_image(Kind::Mini, &png(1600, 900, solid)).is_err());
         assert!(process_image(Kind::Mini, &png(600, 400, solid)).is_ok());
-        assert!(process_image(Kind::Frame, &png(256, 256, solid)).is_err(), "pełny kwadrat nie ma przezroczystego środka");
+        assert!(process_image(Kind::Frame, &png(256, 256, solid)).is_ok(), "środek obramówki nie musi być przezroczysty");
     }
 
     #[test]
-    fn frame_needs_transparent_center() {
+    fn frame_may_cover_the_center_but_not_be_empty() {
         let ring = |x: u32, y: u32| {
             let (dx, dy) = (x as f32 - 127.5, y as f32 - 127.5);
             if (dx * dx + dy * dy).sqrt() > 100.0 { Rgba([255, 200, 0, 255]) } else { Rgba([0, 0, 0, 0]) }
         };
         assert!(process_image(Kind::Frame, &png(256, 256, ring)).is_ok());
+        assert!(process_image(Kind::Frame, &png(256, 256, |_, _| Rgba([255, 0, 0, 255]))).is_ok(), "zakryty środek też przechodzi");
         assert!(process_image(Kind::Frame, &png(256, 256, |_, _| Rgba([0, 0, 0, 0]))).unwrap_err().contains("pusta"));
     }
 

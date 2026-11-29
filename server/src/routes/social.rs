@@ -190,6 +190,8 @@ struct FeedAuthor {
     avatar_card: Option<String>,
     avatar_rarity: Option<String>,
     avatar_variant: String,
+    avatar_img: Option<String>,
+    frame_img: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -246,6 +248,8 @@ pub async fn feed(State(st): State<AppState>, Me(me): Me) -> Res {
                     avatar_card: avatar.map(|a| a.id.clone()),
                     avatar_rarity: avatar.map(|a| a.rarity.clone()),
                     avatar_variant: if g().is_variant(&r.avatar_variant) { r.avatar_variant } else { normal() },
+                    avatar_img: crate::cosmetics::avatar_url(r.author_id),
+                    frame_img: crate::cosmetics::frame_url(r.author_id),
                 },
                 to: r.to_name,
             })

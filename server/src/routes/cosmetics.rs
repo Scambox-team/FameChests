@@ -112,6 +112,9 @@ pub async fn equip(State(st): State<AppState>, Me(me): Me, JsonBody(req): JsonBo
     if kind == Kind::Avatar {
         cosmetics::set_avatar(me.id, &style.avatar);   // własne zdjęcie profilowe widać od razu wszędzie, gdzie jest nazwa gracza
     }
+    if kind == Kind::Frame {
+        cosmetics::set_frame(me.id, &style.frame);   // obramówkę też
+    }
     ok(json!({"ok": true, "equipped": {"mini": style.mini, "frame": style.frame, "bg": style.bg, "avatar": style.avatar}}))
 }
 
@@ -443,6 +446,9 @@ pub async fn admin_cosmetic_grant(State(st): State<AppState>, Admin(me): Admin, 
         }
         if item.kind == Kind::Avatar && cosmetics::avatar_url(user.id).is_some_and(|u| u == item.url()) {
             cosmetics::set_avatar(user.id, "");
+        }
+        if item.kind == Kind::Frame && cosmetics::frame_url(user.id).is_some_and(|u| u == item.url()) {
+            cosmetics::set_frame(user.id, "");
         }
         format!("Odebrano „{}” graczowi {}", item.name, user.username)
     } else if cosmetics::unlock(&mut tx, user.id, &item.id, "admin").await? {

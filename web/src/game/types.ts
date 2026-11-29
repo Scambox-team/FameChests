@@ -93,6 +93,8 @@ export interface User {
   avatarCard: string | null;
   avatarRarity: string | null;
   avatarVariant: string | null;
+  avatarImg?: string | null;
+  frameImg?: string | null;
   isAdmin: boolean;
 }
 
