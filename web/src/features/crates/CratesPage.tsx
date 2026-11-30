@@ -14,6 +14,7 @@ import { toast } from '../../ui/Toaster';
 import SpotlightCardJs from '../../ui/reactbits/SpotlightCard/SpotlightCard';
 import { CrateCarousel } from './CrateCarousel';
 import { CrateStage } from './CrateStage';
+import { HappyBanner } from './HappyHour';
 import { applyHue } from './crateLook';
 import { OddsLadder } from './OddsLadder';
 import { QuestBox } from './QuestBox';
@@ -138,6 +139,7 @@ export function CratesPage() {
 
   return (
     <>
+      <HappyBanner />
       <QuestBox />
       <CrateCarousel crates={crates} active={crate.id} onPick={pick} />
       <section ref={hero} className={styles.hero} aria-label={`Wybrana skrzynka: ${crate.name}`}>

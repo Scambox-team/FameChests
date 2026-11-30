@@ -26,6 +26,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
     P('dziennik', 'Dziennik adminów', 'Co i kiedy zmienili admini', 'log'),
     G('zgloszenia', 'Zgłoszenia', 'Zgłoszenia od graczy', '/admin/reports', 'reports'),
     G('exp', 'EXP i levele', 'Źródła EXP, krzywa leveli 1-100, nagrody za levele, rozkład graczy, ręczne nadanie EXP', '/admin/exp', 'economy'),
+    G('ekonomia', 'Happy Hours i szanse', 'Happy Hours (okna z lepszym zwrotem skrzynek), ukryta lucky skrzynka dnia z dziennikiem odsłonięć, domyślne szanse rzadkości kart', '/admin/economy', 'economy'),
     G('polecenia', 'Polecenia', 'Kody polecające i nagrody za zaproszenia', '/admin/referrals', 'content'),
   ] },
   { id: 'tresci', label: 'Treści', items: [

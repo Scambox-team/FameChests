@@ -1032,6 +1032,8 @@ struct MeResponse {
     theme_default: Option<&'static str>,
     /// motyw został właśnie odblokowany i gracz jeszcze o tym nie wie (powiadomienie raz)
     theme_new: bool,
+    /// happy hour w sklepie: czy trwa i kiedy następne (None = wyłączone); bez zwrotu i wag
+    happy: Option<Value>,
 }
 
 /// POST /api/themes/seen: gracz zobaczył powiadomienie o odblokowaniu motywu
@@ -1127,6 +1129,7 @@ pub async fn me(State(st): State<AppState>, Me(me): Me, jar: SignedCookieJar) ->
             t
         },
         theme_new: !cx.me.admin() && state["themeAero"] == 1,
+        happy: crate::economy::player_view(),
     };
     let jar = jar.add(session_cookie(uid, st.cfg.cookie_secure));
     Ok((jar, Json(body)).into_response())

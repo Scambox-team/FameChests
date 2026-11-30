@@ -25,6 +25,8 @@ export interface Store {
   dailyClaimable: boolean;
   /** odblokowane motywy interfejsu z /api/me (np. "aero") */
   themes: string[];
+  /** Happy Hour z /api/me (null: wyłączone), patrz features/crates/HappyHour.tsx */
+  happy?: { active: { start: number; end: number } | null; next: { start: number; end: number } | null; skew: number } | null;
   [key: string]: any;
 }
 

@@ -4113,6 +4113,15 @@
  },
  "patchNotes": [
   {
+   "v": 40,
+   "date": "2026-11-29",
+   "title": "Happy Hour w sklepie",
+   "items": [
+    "<b>Happy Hour</b>: każdego dnia przez kilka losowych godzin (w ciągu dnia i w nocy) skrzynki w sklepie wypadają lepiej: rośnie szansa na rzadkie karty i drogie warianty.",
+    "Kiedy zaczyna się następny Happy Hour, zobaczysz na stronie głównej i w sklepie ze skrzynkami (z odliczaniem), a gdy trwa, skrzynki w sklepie mają złotą poświatę. Nie trzeba nic włączać: wystarczy otworzyć skrzynkę w tym czasie."
+   ]
+  },
+  {
    "v": 39,
    "date": "2026-11-28",
    "title": "Wersje kart: Powered Up i Lucky",

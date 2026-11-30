@@ -196,6 +196,8 @@ pub struct Catalog {
     pub hidden_cards: IndexMap<String, RawCard>,
     /// zmiany wariantów z panelu admina: ustawienia i wydarzenia, naklejki, projekty z kreatora
     pub vs: VariantState,
+    /// dzień, na który zbudowano katalog (rotacja i sezony w sklepie)
+    pub day: NaiveDate,
 }
 
 // ---------------------------------------------------------------- dane z panelu admina (przed sprawdzeniem)
@@ -530,7 +532,13 @@ pub fn build_on(crate_rows: &[OverrideRow], card_rows: &[OverrideRow], variant_r
     let custom = VariantState::custom_designs(variant_rows);
     set_game(base_game().with_catalog_variants(&custom, &Default::default()));
     let vs = VariantState::read(variant_rows, custom);
-    set_game(base_game().with_catalog_variants(&vs.custom, &vs.cfg));
+    // domyślne szanse rzadkości z panelu (wiersz `__rarity_odds`): jedno źródło wag dla losowania, zwrotu i questa Wanted
+    let odds = crate::economy::RarityOdds::from_rows(variant_rows);
+    let mut gd = base_game().with_catalog_variants(&vs.custom, &vs.cfg);
+    if !odds.is_default() {
+        gd = gd.with_rarity_odds(&odds);
+    }
+    set_game(gd);
     let g = g();
     let (crates, hidden_crates) = merge_crates(crate_rows);
     let (people, hidden_cards) = merge_cards(card_rows);
@@ -583,7 +591,7 @@ pub fn build_on(crate_rows: &[OverrideRow], card_rows: &[OverrideRow], variant_r
         })
         .collect();
 
-    Catalog { crates: out_crates, people, hidden_crates, hidden_cards, vs }
+    Catalog { crates: out_crates, people, hidden_crates, hidden_cards, vs, day: today }
 }
 
 /// Skrzynki: wbudowane + zmiany admina (szanse łączone z domyślnymi), ukryte osobno
@@ -835,12 +843,14 @@ fn check_crate(cid: &str, c: RawCrate, present: &HashSet<String>, people: Vec<St
     let custom_odds = c.custom_odds && !special;
     let own = |r: &str| if custom_odds { c.weights.get(r).copied().unwrap_or_else(|| default_weight(r)) } else { default_weight(r) };
     let mut weights: IndexMap<String, f64> = g.rarity_order.iter().filter(|r| *r != "secret").map(|r| (r.clone(), own(r))).collect();
-    let auto_secret = !(custom_odds && c.weights.contains_key("secret"));
+    // własna waga tajnej: z edycji skrzynki (niestandardowe szanse) albo z domyślnych szans w panelu („Szanse rzadkości”)
+    let own_secret = if custom_odds { c.weights.get("secret").copied() } else { g.secret_custom };
+    let auto_secret = own_secret.is_none();
     if auto_secret {
         let others: f64 = present.iter().filter(|r| *r != "secret").map(|r| own(r)).sum();
         weights.insert("secret".into(), if others != 0.0 { others / (g.secret_odds - 1) as f64 } else { 0.0 });
     } else {
-        weights.insert("secret".into(), c.weights["secret"]);
+        weights.insert("secret".into(), own_secret.unwrap_or(0.0));
     }
     Crate {
         id: cid.to_owned(),

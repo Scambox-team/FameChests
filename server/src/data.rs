@@ -419,6 +419,8 @@ pub struct GameData {
     pub rarities_json: Value,
     pub rarity_order: Vec<String>,
     pub secret_odds: i64,
+    /// własna waga tajnej z panelu („Szanse rzadkości”); None = automatycznie 1 na `secret_odds` (zob. `with_rarity_odds`)
+    pub secret_custom: Option<f64>,
     pub types: IndexMap<String, TypeDef>,
     pub types_json: Value,
     pub ability_kinds: Value,
@@ -598,6 +600,7 @@ impl GameData {
             rarities_json,
             rarity_order,
             secret_odds,
+            secret_custom: None,
             types,
             types_json,
             ability_kinds: v("abilityKinds"),
@@ -648,6 +651,34 @@ impl GameData {
     /// Warianty z nałożonymi zmianami z panelu admina: projekty z kreatora (custom: klucz -> projekt) i ustawienia
     /// ze strony /variants (szansa / waga / opis / mnożnik; połączenia warstw przeliczane jako iloczyn) - jak
     /// register_custom_variants + rebuild w wersji Python
+    /// Domyślne szanse rzadkości z panelu admina (`economy::RarityOdds`): nadpisują wagi z game.json we wszystkich skrzynkach
+    /// bez własnych szans. Tajna zostaje liczona automatycznie (1 na `secret_odds`), chyba że admin podał jej wagę.
+    pub fn with_rarity_odds(&self, odds: &crate::economy::RarityOdds) -> GameData {
+        let mut gd = self.clone();
+        for (r, w) in &odds.weights {
+            if r == "secret" {
+                continue;
+            }
+            if let Some(x) = gd.rarities.get_mut(r) {
+                x.weight = *w;
+            }
+        }
+        let others: f64 = gd.rarities.iter().filter(|(k, _)| *k != "secret").map(|(_, x)| x.weight).sum();
+        let secret = odds.secret.unwrap_or(if others > 0.0 { others / (gd.secret_odds - 1) as f64 } else { 0.0 });
+        if let Some(x) = gd.rarities.get_mut("secret") {
+            x.weight = secret;
+        }
+        gd.secret_custom = odds.secret;
+        if let Value::Object(map) = &mut gd.rarities_json {
+            for (k, x) in &gd.rarities {
+                if let Some(Value::Object(o)) = map.get_mut(k) {
+                    o.insert("weight".into(), json!(x.weight));
+                }
+            }
+        }
+        gd
+    }
+
     pub fn with_catalog_variants(
         &self,
         custom: &IndexMap<String, Value>,

@@ -1,0 +1,32 @@
+/* Panel admina „Happy Hours i szanse” */
+.page { display: flex; flex-direction: column; gap: 14px; max-width: 1100px; }
+.page > p { margin: 0; line-height: 1.5; }
+.block { display: flex; flex-direction: column; gap: 10px; }
+.block h3 { margin: 0; font-size: 17px; }
+.block h4 { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.block p { margin: 0; line-height: 1.5; }
+.page input:not([type="checkbox"]), .page select { padding: 7px 9px; border: 1px solid var(--control); border-radius: var(--radius-s); background: var(--ground); color: var(--text); font: inherit; font-size: 14px; min-width: 0; }
+.fields { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+.fields label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); flex: 1 1 200px; max-width: 320px; min-width: 0; }
+.chk { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.muted { color: var(--muted); font-weight: 400; }
+.warn { color: var(--warn); }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.win { border-radius: var(--radius-s); background: color-mix(in srgb, var(--text) 4%, transparent); padding: 8px 12px; }
+.win summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.live { padding: 2px 10px; border-radius: 999px; background: var(--warn); color: #000; font-size: 12px; font-weight: 700; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+.tbl th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px 8px; }
+.tbl td { padding: 5px 8px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+.w { width: 110px; }
+.reveal { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.revealed { display: grid; gap: 2px; padding: 10px 14px; border-radius: var(--radius-s); background: color-mix(in srgb, var(--warn) 16%, transparent); box-shadow: inset 0 0 0 1px var(--warn); }
+.revealed span { color: var(--muted); font-size: 13px; }
+.save { position: sticky; bottom: 10px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius-m); background: var(--surface); box-shadow: 0 8px 28px -10px #000c; }
+.dirty { padding: 4px 12px; border-radius: 999px; background: var(--hue); color: #fff; font-weight: 600; font-size: 13px; }
+@media (max-width: 760px) {
+  .fields label { max-width: none; }
+  /* tabele zamieniają się w karty (mobileTables.ts dopisuje data-label z nagłówka), pole wagi na całą szerokość */
+  .w { width: 100%; }
+}

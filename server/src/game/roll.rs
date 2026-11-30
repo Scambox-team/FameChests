@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use indexmap::IndexMap;
 use rand::seq::SliceRandom;
 use rand::Rng;
 
@@ -74,17 +75,85 @@ pub fn roll_variant(avail: &[String], boost: &HashMap<String, f64>, factor: f64)
     "normal".into()
 }
 
+/// Rzadkość podbijana w happy hour / lucky skrzynce: od Epickiej wzwyż (bez tajnej i specjalnej)
+pub const BOOST_FROM_RARITY: &str = "purple";
+/// Wariant podbijany w happy hour / lucky skrzynce: mnożnik wartości co najmniej tyle (Złota 7,5x, Diamentowa 18x...)
+pub const BOOST_MIN_VARIANT_MULT: f64 = 5.0;
+
+pub fn rarity_boosted(r: &str) -> bool {
+    let g = g();
+    r != "secret" && r != "special" && g.rarity_idx(r) >= g.rarity_idx(BOOST_FROM_RARITY)
+}
+
+/// Wariant, którego szansę podbija happy hour / lucky: drogi (mnożnik >= BOOST_MIN_VARIANT_MULT), zwykły - bez warstw,
+/// wariantów "always", połączeń, wariantów przypisanych do konkretnych kart i Rzułtego (`rzulty`, także w połączeniach)
+pub fn variant_boosted(v: &str) -> bool {
+    let g = g();
+    let x = g.variant(v);
+    x.mult >= BOOST_MIN_VARIANT_MULT
+        && !x.layer
+        && !x.always
+        && !x.combo
+        && x.cards.is_empty()
+        && !v.split('+').any(|p| p == "rzulty")
+}
+
+/// Podbicie wag rzadkości o `factor` (1.0 = bez zmian): wagi rzadkości od Epickiej wzwyż rosną razy `factor`.
+/// Szansa tajnej karty zostaje DOKŁADNIE taka sama (jej waga rośnie razem z sumą pozostałych). `base` w kolejności `rarity_order`.
+pub fn boost_weights(base: &[f64], factor: f64) -> Vec<f64> {
+    let g = g();
+    if (factor - 1.0).abs() < 1e-12 {
+        return base.to_vec();
+    }
+    let mut out = base.to_vec();
+    for (i, r) in g.rarity_order.iter().enumerate() {
+        if i < out.len() && rarity_boosted(r) {
+            out[i] *= factor;
+        }
+    }
+    if let Some(si) = g.rarity_order.iter().position(|r| r == "secret").filter(|i| *i < base.len()) {
+        let others_base: f64 = base.iter().enumerate().filter(|(i, _)| *i != si).map(|(_, w)| w).sum();
+        let others_out: f64 = out.iter().enumerate().filter(|(i, _)| *i != si).map(|(_, w)| w).sum();
+        if others_base > 0.0 {
+            out[si] = base[si] * others_out / others_base;
+        }
+    }
+    out
+}
+
+/// Wagi rzadkości skrzynki (kolejność `rarity_order`): tylko rzadkości, które mają karty w skrzynce, po podbiciu o `factor`
+fn crate_rarity_weights(cr: &Crate, present: &dyn Fn(&str) -> bool, factor: f64) -> Vec<f64> {
+    let base: Vec<f64> = g().rarity_order.iter().map(|r| if present(r) { cr.weight(r) } else { 0.0 }).collect();
+    boost_weights(&base, factor)
+}
+
+/// Podbicie szans wariantów (`boost` = mnożniki z wydarzeń) dla karty: tylko drogie zwykłe warianty, nigdy dla tajnej
+/// i specjalnej karty (ich warianty zostają bez zmian, więc Rzułty i tajna nie zyskują na happy hour)
+pub fn boost_variants(boost: &mut HashMap<String, f64>, avail: &[String], person: &Person, factor: f64) {
+    if (factor - 1.0).abs() < 1e-12 || person.is_secret() || person.is_special() {
+        return;
+    }
+    for v in avail.iter().filter(|v| variant_boosted(v)) {
+        *boost.entry(v.clone()).or_insert(1.0) *= factor;
+    }
+}
+
 /// Karta i wariant ze skrzynki (karty specjalne nie wypadają ze skrzynek). None: wszystkie wagi zerowe.
 pub fn roll(cat: &Catalog, cr: &Crate) -> Option<(Arc<Person>, String)> {
+    roll_boosted(cat, cr, 1.0)
+}
+
+/// To samo z podbiciem szans rzadkich kart i wariantów o `factor` (happy hour, lucky skrzynka - `economy::factor_for`)
+pub fn roll_boosted(cat: &Catalog, cr: &Crate, factor: f64) -> Option<(Arc<Person>, String)> {
     let g = g();
     let people: Vec<&Arc<Person>> = cat.crate_people(cr).collect();
     let present: std::collections::HashSet<&str> = people.iter().filter(|p| !p.is_special()).map(|p| p.rarity.as_str()).collect();
-    let weights: Vec<f64> =
-        g.rarity_order.iter().map(|r| if present.contains(r.as_str()) { cr.weight(r) } else { 0.0 }).collect();
+    let weights = crate_rarity_weights(cr, &|r| present.contains(r), factor);
     let rarity = &g.rarity_order[choose_weighted(&weights)?];
     let pool: Vec<&&Arc<Person>> = people.iter().filter(|p| &p.rarity == rarity).collect();
     let person = (**pool.choose(&mut rand::thread_rng())?).clone();
-    let (avail, boost) = cat.drop_variants(cr, Some(&person));
+    let (avail, mut boost) = cat.drop_variants(cr, Some(&person));
+    boost_variants(&mut boost, &avail, &person, factor);
     let variant = roll_variant(&avail, &boost, 1.0);
     Some((person, variant))
 }
@@ -151,32 +220,95 @@ pub fn variant_dist(avail: &[String], boost: &HashMap<String, f64>, factor: f64)
 /// Współczynnik zwrotu skrzynki: oczekiwana wartość jednej wylosowanej karty (z wariantami) / cena skrzynki.
 /// 1.0 = 100% (średnio oddaje tyle, ile kosztuje). None, gdy skrzynka nic nie losuje.
 pub fn crate_return(cat: &Catalog, cr: &Crate) -> Option<f64> {
-    let g = g();
-    let people: Vec<&Arc<Person>> = cat.crate_people(cr).filter(|p| !p.is_special()).collect();
-    let weights: Vec<f64> = g
-        .rarity_order
-        .iter()
-        .map(|r| if people.iter().any(|p| &p.rarity == r) { cr.weight(r) } else { 0.0 })
-        .collect();
-    let total: f64 = weights.iter().sum();
-    if total <= 0.0 || cr.price <= 0 {
-        return None;
+    ReturnModel::new(cat, cr).map(|m| m.eval(1.0))
+}
+
+/// Model zwrotu skrzynki do szybkiego liczenia przy różnych podbiciach (wyliczanie podbicia na zadany zwrot).
+/// Liczy dokładnie to, co losuje `roll_boosted`: te same wagi rzadkości (`boost_weights`) i te same rozkłady wariantów
+/// (`variant_dist` z mnożnikami jak w `boost_variants`).
+pub struct ReturnModel {
+    price: f64,
+    /// wagi rzadkości przed podbiciem (kolejność `rarity_order`; 0 = brak kart tej rzadkości w skrzynce)
+    base: Vec<f64>,
+    /// karty o tych samych wariantach razem (rozkład wariantów liczymy raz na grupę)
+    groups: Vec<Group>,
+    /// liczba kart danej rzadkości w skrzynce
+    counts: Vec<usize>,
+}
+
+struct Group {
+    avail: Vec<String>,
+    boost: HashMap<String, f64>,
+    /// tajna / specjalna: warianty bez podbicia
+    frozen: bool,
+    /// (indeks rzadkości, karta)
+    people: Vec<(usize, Arc<Person>)>,
+}
+
+impl ReturnModel {
+    pub fn new(cat: &Catalog, cr: &Crate) -> Option<Self> {
+        Self::with_weights(cat, cr, None)
     }
-    let mut ev = 0.0;
-    for (i, r) in g.rarity_order.iter().enumerate() {
-        if weights[i] <= 0.0 {
-            continue;
+
+    /// `weights`: wagi rzadkości do podglądu (np. proponowane domyślne szanse) zamiast wag skrzynki
+    pub fn with_weights(cat: &Catalog, cr: &Crate, weights: Option<&IndexMap<String, f64>>) -> Option<Self> {
+        let g = g();
+        let people: Vec<&Arc<Person>> = cat.crate_people(cr).filter(|p| !p.is_special()).collect();
+        let w = |r: &str| weights.map_or_else(|| cr.weight(r), |m| m.get(r).copied().unwrap_or(0.0));
+        let base: Vec<f64> =
+            g.rarity_order.iter().map(|r| if people.iter().any(|p| &p.rarity == r) { w(r) } else { 0.0 }).collect();
+        if base.iter().sum::<f64>() <= 0.0 || cr.price <= 0 {
+            return None;
         }
-        let pool: Vec<&&Arc<Person>> = people.iter().filter(|p| &p.rarity == r).collect();
-        let mut mean = 0.0;
-        for p in &pool {
+        let mut counts = vec![0usize; g.rarity_order.len()];
+        let mut groups: Vec<Group> = Vec::new();
+        for p in people {
+            let ri = g.rarity_idx(&p.rarity);
+            counts[ri] += 1;
             let (avail, boost) = cat.drop_variants(cr, Some(p));
-            let e: f64 = variant_dist(&avail, &boost, 1.0).iter().map(|(v, q)| q * p.value(v) as f64).sum();
-            mean += e / pool.len() as f64;
+            let frozen = p.is_secret();
+            match groups.iter_mut().find(|x| x.avail == avail && x.frozen == frozen && same_boost(&x.boost, &boost)) {
+                Some(x) => x.people.push((ri, p.clone())),
+                None => groups.push(Group { avail, boost, frozen, people: vec![(ri, p.clone())] }),
+            }
         }
-        ev += weights[i] / total * mean;
+        Some(ReturnModel { price: cr.price as f64, base, groups, counts })
     }
-    Some(ev / cr.price as f64)
+
+    /// Oczekiwany zwrot (1.0 = 100%) przy podbiciu `factor` (1.0 = bez podbicia)
+    pub fn eval(&self, factor: f64) -> f64 {
+        let g = g();
+        let weights = boost_weights(&self.base, factor);
+        let total: f64 = weights.iter().sum();
+        if total <= 0.0 {
+            return 0.0;
+        }
+        // suma wartości oczekiwanych kart danej rzadkości (karty tej samej rzadkości są losowane po równo)
+        let mut sum = vec![0.0f64; g.rarity_order.len()];
+        for grp in &self.groups {
+            let mut boost = grp.boost.clone();
+            if !grp.frozen && (factor - 1.0).abs() >= 1e-12 {
+                for v in grp.avail.iter().filter(|v| variant_boosted(v)) {
+                    *boost.entry(v.clone()).or_insert(1.0) *= factor;
+                }
+            }
+            let dist = variant_dist(&grp.avail, &boost, 1.0);
+            for (ri, p) in &grp.people {
+                sum[*ri] += dist.iter().map(|(v, q)| q * p.value(v) as f64).sum::<f64>();
+            }
+        }
+        let mut ev = 0.0;
+        for (i, w) in weights.iter().enumerate() {
+            if *w > 0.0 && self.counts[i] > 0 {
+                ev += w / total * sum[i] / self.counts[i] as f64;
+            }
+        }
+        ev / self.price
+    }
+}
+
+fn same_boost(a: &HashMap<String, f64>, b: &HashMap<String, f64>) -> bool {
+    a.len() == b.len() && a.iter().all(|(k, v)| b.get(k) == Some(v))
 }
 
 /// Pieniądze ze skrzynki z pieniędzmi: min + (max - min) * los^curve, zaokrąglone do 100 gr

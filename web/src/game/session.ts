@@ -25,6 +25,8 @@ export function applyMe(me: any) {
   S.badges = { market: me.market || 0, casino: me.jackpotInvites || 0, friends: (me.incoming || 0) + (me.unread || 0) + (me.trades || 0) };
   S.jpLobby = me.jackpotLobby;
   S.themes = me.themes ?? [];
+  // Happy Hour w sklepie: tylko czasy; skew = różnica między zegarem przeglądarki a serwera
+  S.happy = me.happy ? { active: me.happy.active ?? null, next: me.happy.next ?? null, skew: Date.now() / 1000 - me.happy.now } : null;
   enforceThemes(S.themes);
   applyDefaultTheme(me.themeDefault);
   if (me.themeNew && !themeToastShown) {

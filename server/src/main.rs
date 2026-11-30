@@ -19,6 +19,7 @@ mod config;
 mod data;
 mod db;
 mod domain;
+mod economy;
 mod error;
 mod events;
 mod cosmetics;
@@ -153,6 +154,27 @@ async fn serve(cfg: Config) -> anyhow::Result<()> {
     if cfg.owner_ids.is_empty() {
         tracing::warn!("brak OWNER_IDS: nikt nie pobierze kopii bazy z panelu (automatyczne kopie i tak się robią)");
     }
+    // happy hours i lucky skrzynka: ustawienia i okna dnia do pamięci procesu, potem co kilkanaście sekund uzupełnianie dni
+    {
+        let mut c = st.db.acquire().await?;
+        economy::init(&mut c, &cfg.secret_key).await?;
+        economy::ensure(&mut c, &st.cat()).await?;
+    }
+    let eco = st.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(15));
+        loop {
+            tick.tick().await;
+            let res = async {
+                let mut c = eco.db.acquire().await?;
+                economy::ensure(&mut c, &eco.cat()).await
+            }
+            .await;
+            if let Err(e) = res {
+                tracing::warn!("ekonomia (okna happy hour): {e:#}");
+            }
+        }
+    });
     // automatyczne kopie bazy (BACKUP_EVERY_HOURS)
     tokio::spawn(st.backups.clone().run_schedule());
 

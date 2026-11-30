@@ -18,7 +18,7 @@ use crate::catalog::{Catalog, Person};
 use crate::data::g;
 use crate::db::{lock_me, Conn};
 use crate::error::{bad, fail, AppError, Res};
-use crate::game::roll::{random, roll, roll_money, roll_variant};
+use crate::game::roll::{random, roll_money, roll_variant};
 use crate::game::views::{public_person, CrateJson, PublicPerson};
 use crate::game::*;
 use crate::state::AppState;
@@ -275,8 +275,10 @@ pub async fn open_crates(State(st): State<AppState>, Me(me): Me, JsonBody(req): 
     add_state(&mut tx, cx.uid(), "spent", cost).await?;
     add_state(&mut tx, cx.uid(), "opened", req.count).await?;
     let mut drops = vec![];
+    // happy hour / lucky skrzynka dnia: podbicie szans rzadkich kart (1.0 = brak); gracz o niczym nie dostaje informacji
+    let boost = crate::economy::factor_for(&cx.cat, &cr.id);
     for _ in 0..req.count {
-        let (person, variant) = roll(&cx.cat, cr).ok_or_else(|| AppError::bad("Ta skrzynka jest pusta"))?;
+        let (person, variant) = crate::game::roll::roll_boosted(&cx.cat, cr, boost).ok_or_else(|| AppError::bad("Ta skrzynka jest pusta"))?;
         drops.push(insert_item(&mut tx, &cx, &person.id, &variant, "drop").await?);
     }
     // najlepsze dropy tej skrzynki; gracze ukryci w rankingu odpadają dopiero przy odczycie (crate_top_drops)

@@ -39,6 +39,7 @@ pub mod cosmetics;
 pub mod mini;
 pub mod scamrooms;
 pub mod cshop;
+pub mod economy;
 pub mod exp;
 pub mod snake;
 pub mod turbo_run;
@@ -141,6 +142,7 @@ pub fn router(st: AppState) -> Router {
         .route("/admin/versions", get(admin_page))
         .route("/admin/cosmetics", get(admin_page))
         .route("/admin/exp", get(admin_page))
+        .route("/admin/economy", get(admin_page))
         .route("/admin/arena", get(admin_page))
         .route("/admin/referrals", get(admin_page))
         // polecenia: link /r/<kod> działa bez logowania
@@ -347,6 +349,12 @@ pub fn router(st: AppState) -> Router {
         .route("/api/admin/gstickers/{id}/delete", post(stickers::admin_sticker_delete))
         .route("/api/admin/gstickers/crates", post(stickers::admin_sticker_crates))
         .route("/api/admin/gstickers/offers", post(stickers::admin_sticker_offers))
+        .route("/api/admin/economy", get(economy::admin_economy))
+        .route("/api/admin/economy/config", post(economy::admin_economy_config))
+        .route("/api/admin/economy/reroll", post(economy::admin_economy_reroll))
+        .route("/api/admin/economy/lucky", post(economy::admin_economy_reveal))
+        .route("/api/admin/economy/odds", post(economy::admin_economy_odds))
+        .route("/api/admin/economy/odds/preview", post(economy::admin_economy_odds_preview))
         .route("/api/exp", get(exp::exp_page))
         .route("/api/exp/progress", get(exp::exp_progress))
         .route("/api/exp/pop", post(exp::exp_pop))

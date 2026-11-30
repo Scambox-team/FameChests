@@ -53,7 +53,7 @@ pub fn need(path: &str) -> Need {
         }
         "horses" | "chess-skins" | "ctf" | "snake" | "run" | "arena" => Need::Perm("games"),
         // EXP i levele: ustawienia i ręczne nadanie EXP - jak pieniądze i skrzynki graczy
-        "exp" => Need::Perm("economy"),
+        "exp" | "economy" => Need::Perm("economy"),
         // /users, /users/{id}, /users/{id}/<akcja>[/...]
         "users" => match (seg.len(), seg.get(2).copied()) {
             (1, _) => Need::Perm("users"),

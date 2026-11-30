@@ -3238,4 +3238,16 @@ export const EN: Record<string, string> = {
   "Szansa dotyczy jednego losowania. Kliknij naklejkę, żeby ją obejrzeć.": "The chance is for a single draw. Click a sticker to look at it.",
   "Ta skrzynka jest na razie pusta - admin nie dodał do niej żadnych naklejek.": "This crate is empty for now - the admin has not added any stickers to it.",
   "Po zakupie skrzynka trafia do ekwipunku, otwierasz ją stamtąd. Z każdej wypada jedna naklejka.": "After buying, the crate goes to your inventory and you open it from there. Each one drops one sticker.",
+  // Happy Hour w sklepie (features/crates/HappyHour.tsx) i lista zmian
+  "Happy Hour w sklepie": "Happy Hour in the shop",
+  "<b>Happy Hour</b>: każdego dnia przez kilka losowych godzin (w ciągu dnia i w nocy) skrzynki w sklepie wypadają lepiej: rośnie szansa na rzadkie karty i drogie warianty.": "<b>Happy Hour</b>: every day, for a few random hours (during the day and at night), the crates in the shop drop better: the chance of rare cards and expensive variants goes up.",
+  "Kiedy zaczyna się następny Happy Hour, zobaczysz na stronie głównej i w sklepie ze skrzynkami (z odliczaniem), a gdy trwa, skrzynki w sklepie mają złotą poświatę. Nie trzeba nic włączać: wystarczy otworzyć skrzynkę w tym czasie.": "You can see when the next Happy Hour starts on the home page and in the crate shop (with a countdown), and while it lasts the shop crates glow gold. There is nothing to turn on: just open a crate during that time.",
+  "Happy Hour": "Happy Hour",
+  "Następny {0} {1}-{2}": "Next {0} {1}-{2}",
+  "dziś": "today",
+  "jutro": "tomorrow",
+  "zostało {0}": "{0} left",
+  "Zaczyna się za {0}": "Starts in {0}",
+  "{0} min {1} s": "{0} min {1} s",
+  "{0} s": "{0} s",
 };

@@ -141,7 +141,8 @@ pub async fn load(c: &mut Conn) -> sqlx::Result<()> {
 /// Waga rzadkości w skrzynce: te same wagi co karty (game.json); tajna = 1 na `secretOdds` wobec pozostałych obecnych. Specjalnej nie ma.
 pub fn rarity_weights(present: &[String]) -> Vec<(String, f64)> {
     let g = crate::data::g();
-    let w = |r: &str| crate::catalog::default_weight(r);
+    // wagi z game.json (nie zmieniają się razem z domyślnymi szansami kart z panelu admina)
+    let w = |r: &str| crate::data::base_game().rarities.get(r).map_or(0.0, |x| x.weight);
     let others: f64 = present.iter().filter(|r| *r != "secret" && *r != "special").map(|r| w(r)).sum();
     present
         .iter()

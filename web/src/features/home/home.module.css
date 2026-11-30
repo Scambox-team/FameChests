@@ -1,6 +1,8 @@
 /* Strona startowa: kafelki po lewej, ranking i lista zmian po prawej */
 .home { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--gap); align-items: start; }
 .tiles { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); }
+.wide { grid-column: 1 / -1; }
+.wide:empty { display: none; }
 .side { display: grid; gap: var(--gap); position: sticky; top: 16px; }
 
 /* kafelek */

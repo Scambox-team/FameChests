@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ChevronLeft, ChevronRight, FlaskConical } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FlaskConical, Sparkles } from 'lucide-react';
 import { S } from '../../game/store';
 import type { Crate } from '../../game/types';
 import { fmt } from '../../lib/format';
 import { CrateArt } from './CrateArt';
 import { crateHue } from './crateLook';
+import { happyCrate, useHappy } from './HappyHour';
 import styles from './CrateCarousel.module.css';
 
 /** Karuzela skrzynek: wszystkie widać naraz, wybrana stoi na środku, pozostałe maleją w obie strony po łuku.
  *  Sama się nie obraca: skrzynkę zmienia tylko gracz (kliknięcie, strzałki, przeciągnięcie). */
 export function CrateCarousel({ crates, active, onPick }: { crates: Crate[]; active: string; onPick: (c: Crate) => void }) {
   const box = useRef<HTMLDivElement>(null);
+  const live = !!useHappy()?.active;   // Happy Hour trwa: skrzynki ze sklepu dostają złotą poświatę
   const [W, setW] = useState(900);
   useEffect(() => {
     const el = box.current;
@@ -33,7 +35,7 @@ export function CrateCarousel({ crates, active, onPick }: { crates: Crate[]; act
   const drag = useRef<number | null>(null);
 
   return (
-    <section className={styles.wrap} aria-label="Wybór skrzynki" aria-roledescription="karuzela" tabIndex={0} onKeyDown={onKey}
+    <section className={`${styles.wrap}${live ? ` ${styles.happy}` : ''}`} aria-label="Wybór skrzynki" aria-roledescription="karuzela" tabIndex={0} onKeyDown={onKey}
       onPointerDown={e => { drag.current = e.clientX; }}
       onPointerUp={e => { if (drag.current == null) return; const d = e.clientX - drag.current; drag.current = null; if (Math.abs(d) > 60) step(d < 0 ? 1 : -1); }}>
       <div ref={box} className={styles.track} style={{ '--size': `${size}px` } as React.CSSProperties}>
@@ -52,6 +54,7 @@ export function CrateCarousel({ crates, active, onPick }: { crates: Crate[]; act
               style={{ '--th': crateHue(c).hue, transform: `translate(calc(-50% + ${x.toFixed(1)}px), ${y.toFixed(1)}px) scale(${scale.toFixed(3)})`, zIndex: 100 - Math.abs(d), opacity: d === 0 ? 1 : 1 - u * .45 } as React.CSSProperties}>
               <CrateArt crate={c} className={styles.art} />
               {owned > 0 && <span className={styles.owned}>{owned}</span>}
+              {live && happyCrate(c) && <span className={styles.hh}><Sparkles size={13} aria-hidden="true" />Happy Hour</span>}
               {c.test && <span className={styles.test}><FlaskConical size={13} aria-hidden="true" />Test</span>}
               {admin && !c.test && <span className={`${styles.shopTag}${inShop(c) ? ` ${styles.shopOn}` : ''}`}>{inShop(c) ? 'W sklepie' : 'Poza sklepem'}</span>}
             </button>
