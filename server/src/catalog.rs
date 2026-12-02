@@ -198,6 +198,66 @@ pub struct Catalog {
     pub vs: VariantState,
     /// dzień, na który zbudowano katalog (rotacja i sezony w sklepie)
     pub day: NaiveDate,
+    /// skrzynka -> mnożnik szans zwykłych wariantów na czas eventu z `gameEvents` (< 1): warianty eventu zabierają szansę
+    /// „normalnej” karcie i podnosiłyby zwrot, więc reszta wariantów jest równo przycinana, żeby zwrot został jak bez eventu
+    pub event_comp: HashMap<String, EventComp>,
+}
+
+/// Id wydarzeń wariantów, które tworzą eventy z `gameEvents` (`GameEvent::variant_events`)
+const GAME_EVENT_PREFIX: &str = "ge_";
+/// Najmniejszy mnożnik szans wariantu przy wyrównywaniu zwrotu
+pub const EVENT_COMP_MIN: f64 = 0.02;
+
+/// Czy wariant wolno przycinać przy wyrównywaniu zwrotu eventu: zwykłe warianty skrzynki, bez „always” (halloweenowe) i
+/// wariantów przypiętych do konkretnych kart (Rzułty)
+pub fn comp_variant(v: &str) -> bool {
+    let g = g();
+    let x = g.variant(v);
+    x.cards.is_empty() && !x.always
+}
+
+/// Nakłada mnożnik `f` na szanse wariantów, które nie są wariantami trwającego eventu (`event`)
+pub fn apply_event_comp(boost: &mut HashMap<String, f64>, avail: &[String], event: &[String], comp: EventComp) {
+    for v in avail {
+        let f = if event.contains(v) {
+            comp.event
+        } else if comp_variant(v) {
+            comp.regular
+        } else {
+            continue;
+        };
+        if (f - 1.0).abs() >= 1e-12 {
+            *boost.entry(v.clone()).or_insert(1.0) *= f;
+        }
+    }
+}
+
+/// Wyrównanie zwrotu skrzynki na czas eventu: mnożniki szans zwykłych wariantów i wariantów eventu (1.0 = bez zmian)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EventComp {
+    pub regular: f64,
+    pub event: f64,
+}
+
+/// Zwrot jednej skrzynki w czasie eventu (panel admina)
+#[derive(Debug, Clone, Serialize)]
+pub struct EventRow {
+    pub id: String,
+    pub name: String,
+    pub shop: bool,
+    /// zwrot bez eventu
+    pub normal: f64,
+    /// zwrot z eventem bez wyrównania
+    pub raw: f64,
+    /// zwrot teraz (po wyrównaniu)
+    pub now: f64,
+    /// mnożniki szans zwykłych wariantów i wariantów eventu (None = skrzynka bez wyrównania)
+    pub regular: Option<f64>,
+    pub event: Option<f64>,
+}
+
+impl EventComp {
+    pub const NONE: EventComp = EventComp { regular: 1.0, event: 1.0 };
 }
 
 // ---------------------------------------------------------------- dane z panelu admina (przed sprawdzeniem)
@@ -591,7 +651,9 @@ pub fn build_on(crate_rows: &[OverrideRow], card_rows: &[OverrideRow], variant_r
         })
         .collect();
 
-    Catalog { crates: out_crates, people, hidden_crates, hidden_cards, vs, day: today }
+    let mut cat = Catalog { crates: out_crates, people, hidden_crates, hidden_cards, vs, day: today, event_comp: HashMap::new() };
+    cat.event_comp = cat.compute_event_comp();
+    cat
 }
 
 /// Skrzynki: wbudowane + zmiany admina (szanse łączone z domyślnymi), ukryte osobno
@@ -994,8 +1056,16 @@ impl Catalog {
 
     /// Trwające teraz wydarzenie wariantu w tej skrzynce (albo None)
     pub fn variant_event(&self, v: &str, crate_id: &str, now: f64) -> Option<&VariantEvent> {
+        self.variant_event_in(v, crate_id, now, false)
+    }
+
+    /// To samo, z opcją pominięcia eventów z `gameEvents` (`ignore_game`: jak wyglądałaby skrzynka bez nich)
+    fn variant_event_in(&self, v: &str, crate_id: &str, now: f64, ignore_game: bool) -> Option<&VariantEvent> {
         self.vs.events(v).iter().find(|e| {
-            e.start as f64 <= now && now < e.end as f64 && (e.crates.is_empty() || e.crates.iter().any(|c| c == crate_id))
+            e.start as f64 <= now
+                && now < e.end as f64
+                && (e.crates.is_empty() || e.crates.iter().any(|c| c == crate_id))
+                && !(ignore_game && e.id.starts_with(GAME_EVENT_PREFIX))
         })
     }
 
@@ -1027,23 +1097,132 @@ impl Catalog {
     /// Wariant przypięty do skrzynki i włączony (warianty konkretnych kart - gdy włączone); wariant z trwającym
     /// wydarzeniem w tej skrzynce - zawsze.
     pub fn drop_variants(&self, c: &Crate, person: Option<&Person>) -> (Vec<String>, HashMap<String, f64>) {
+        let (avail, mut boost, event) = self.drop_variants_parts(c, person, false);
+        if let Some(f) = self.event_comp.get(&c.id) {
+            apply_event_comp(&mut boost, &avail, &event, *f);
+        }
+        (avail, boost)
+    }
+
+    /// `drop_variants` bez wyrównania eventu: (warianty, mnożniki z wydarzeń, warianty z trwającym wydarzeniem).
+    /// `ignore_game` pomija eventy z `gameEvents` (stan skrzynki bez nich - wzorzec zwrotu).
+    pub fn drop_variants_parts(&self, c: &Crate, person: Option<&Person>, ignore_game: bool) -> (Vec<String>, HashMap<String, f64>, Vec<String>) {
         let g = g();
         let now = crate::db::now();
-        let (mut avail, mut boost) = (Vec::new(), HashMap::new());
+        let (mut avail, mut boost, mut event) = (Vec::new(), HashMap::new(), Vec::new());
         for v in &g.variant_order {
             if !self.variant_fits(v, person) {
                 continue;
             }
-            if let Some(ev) = self.variant_event(v, &c.id, now) {
+            if let Some(ev) = self.variant_event_in(v, &c.id, now, ignore_game) {
                 if ev.boost != 1.0 {
                     boost.insert(v.clone(), ev.boost);
                 }
+                event.push(v.clone());
             } else if !self.vs.enabled(v) || ((g.variants[v].cards.is_empty() || g.variants[v].crate_only) && !c.variants.contains(v)) {
                 continue;
             }
             avail.push(v.clone());
         }
-        (avail, boost)
+        (avail, boost, event)
+    }
+
+    /// Wyrównanie zwrotu na czas eventu z `gameEvents`: dla każdej skrzynki mnożniki szans, przy których zwrot jest taki
+    /// sam jak bez eventu. Najpierw przycinane są RÓWNO wszystkie zwykłe warianty (ich wzajemne proporcje zostają, np. jeden
+    /// wciąż jest dwa razy rzadszy od drugiego), nie niżej niż `EVENT_REGULAR_FLOOR`; jeśli to za mało, przycinane są
+    /// też warianty eventu. Docelowy zwrot to zwrot bez eventu, ale najwyżej `cap`; skrzynki, które i tak zwracają mniej niż cel, nie dostają nic. Cena skrzynki, wartości kart
+    /// i wariantów się nie zmieniają.
+    fn compute_event_comp(&self) -> HashMap<String, EventComp> {
+        let cfg = crate::economy::config();
+        if !cfg.event_enabled {
+            return HashMap::new();
+        }
+        self.event_comp_for(cfg.event_floor / 100.0, cfg.event_cap / 100.0)
+    }
+
+    /// Trwające eventy z `gameEvents`: (id wydarzenia wariantu `ge_...`, opis, koniec)
+    pub fn active_game_events(&self) -> Vec<(String, String, i64)> {
+        let now = crate::db::now();
+        let mut out: Vec<(String, String, i64)> = Vec::new();
+        for v in &g().variant_order {
+            for e in self.vs.events(v) {
+                if e.id.starts_with(GAME_EVENT_PREFIX) && e.start as f64 <= now && now < e.end as f64 && !out.iter().any(|x| x.0 == e.id) {
+                    out.push((e.id.clone(), e.note.clone(), e.end));
+                }
+            }
+        }
+        out
+    }
+
+    /// Zwrot skrzynki w czasie eventu (do panelu admina): bez eventu, event bez wyrównania i teraz (po wyrównaniu)
+    pub fn event_report(&self) -> Vec<EventRow> {
+        use crate::game::roll::ReturnModel;
+        self.crates
+            .values()
+            .filter(|c| c.sold())
+            .filter_map(|cr| {
+                let (with, without) = (ReturnModel::build(self, cr, None, false)?, ReturnModel::build(self, cr, None, true)?);
+                let comp = self.event_comp.get(&cr.id).copied();
+                Some(EventRow {
+                    id: cr.id.clone(),
+                    name: cr.name.clone(),
+                    shop: cr.shop,
+                    normal: without.eval_with(1.0, EventComp::NONE),
+                    raw: with.eval_with(1.0, EventComp::NONE),
+                    now: with.eval(1.0),
+                    regular: comp.map(|c| c.regular),
+                    event: comp.map(|c| c.event),
+                })
+            })
+            .collect()
+    }
+
+    pub fn event_comp_for(&self, floor: f64, cap: f64) -> HashMap<String, EventComp> {
+        use crate::game::roll::ReturnModel;
+        let now = crate::db::now();
+        let active = g().variant_order.iter().any(|v| {
+            self.vs.events(v).iter().any(|e| e.id.starts_with(GAME_EVENT_PREFIX) && e.start as f64 <= now && now < e.end as f64)
+        });
+        let mut out = HashMap::new();
+        if !active {
+            return out;
+        }
+        for cr in self.crates.values() {
+            let (Some(with), Some(without)) = (ReturnModel::build(self, cr, None, false), ReturnModel::build(self, cr, None, true)) else {
+                continue;
+            };
+            let normal = without.eval_with(1.0, EventComp::NONE);
+            if with.eval_with(1.0, EventComp::NONE) <= normal.min(cap) + 1e-9 {
+                continue;
+            }
+            let at = |regular: f64, event: f64| with.eval_with(1.0, EventComp { regular, event });
+            // cel: zwrot bez eventu, ale najwyżej cap; skrzynki, którym nie da się go ściąć tak nisko (np. z
+            // wariantami „always”), wracają do swojego zwykłego zwrotu - event nie może ich pogorszyć
+            let target = if at(floor, EVENT_COMP_MIN) <= normal.min(cap) { normal.min(cap) } else { normal };
+            // zwrot rośnie z obu mnożników: szukamy najmniejszego przycięcia
+            let bisect = |lo: f64, hi: f64, f: &dyn Fn(f64) -> f64| {
+                let (mut lo, mut hi) = (lo, hi);
+                for _ in 0..60 {
+                    let mid = (lo + hi) / 2.0;
+                    if f(mid) > target {
+                        hi = mid;
+                    } else {
+                        lo = mid;
+                    }
+                }
+                lo
+            };
+            let comp = if at(floor, 1.0) <= target {
+                EventComp { regular: bisect(floor, 1.0, &|r| at(r, 1.0)), event: 1.0 }
+            } else if at(floor, EVENT_COMP_MIN) <= target {
+                EventComp { regular: floor, event: bisect(EVENT_COMP_MIN, 1.0, &|e| at(floor, e)) }
+            } else {
+                eprintln!("event: skrzynka {} nie wraca do zwrotu {target:.4}", cr.id);
+                EventComp { regular: floor, event: EVENT_COMP_MIN }
+            };
+            out.insert(cr.id.clone(), comp);
+        }
+        out
     }
 
     /// Czy wariant może dać kuźnia (kontrakt, ulepszacz) i kasyno - w połączeniu warstw blokuje każda zablokowana warstwa

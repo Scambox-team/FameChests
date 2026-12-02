@@ -234,11 +234,15 @@ pub struct ReturnModel {
     groups: Vec<Group>,
     /// liczba kart danej rzadkości w skrzynce
     counts: Vec<usize>,
+    /// wyrównanie zwrotu na czas eventu z katalogu (1.0 = brak), patrz `Catalog::event_comp`
+    comp: crate::catalog::EventComp,
 }
 
 struct Group {
     avail: Vec<String>,
     boost: HashMap<String, f64>,
+    /// warianty z trwającym wydarzeniem (ich szans wyrównanie nie przycina)
+    event: Vec<String>,
     /// tajna / specjalna: warianty bez podbicia
     frozen: bool,
     /// (indeks rzadkości, karta)
@@ -252,6 +256,11 @@ impl ReturnModel {
 
     /// `weights`: wagi rzadkości do podglądu (np. proponowane domyślne szanse) zamiast wag skrzynki
     pub fn with_weights(cat: &Catalog, cr: &Crate, weights: Option<&IndexMap<String, f64>>) -> Option<Self> {
+        Self::build(cat, cr, weights, false)
+    }
+
+    /// `ignore_game`: bez eventów z `gameEvents` i bez ich wyrównania (stan skrzynki jak poza eventem)
+    pub fn build(cat: &Catalog, cr: &Crate, weights: Option<&IndexMap<String, f64>>, ignore_game: bool) -> Option<Self> {
         let g = g();
         let people: Vec<&Arc<Person>> = cat.crate_people(cr).filter(|p| !p.is_special()).collect();
         let w = |r: &str| weights.map_or_else(|| cr.weight(r), |m| m.get(r).copied().unwrap_or(0.0));
@@ -265,18 +274,24 @@ impl ReturnModel {
         for p in people {
             let ri = g.rarity_idx(&p.rarity);
             counts[ri] += 1;
-            let (avail, boost) = cat.drop_variants(cr, Some(p));
+            let (avail, boost, event) = cat.drop_variants_parts(cr, Some(p), ignore_game);
             let frozen = p.is_secret();
-            match groups.iter_mut().find(|x| x.avail == avail && x.frozen == frozen && same_boost(&x.boost, &boost)) {
+            match groups.iter_mut().find(|x| x.avail == avail && x.frozen == frozen && x.event == event && same_boost(&x.boost, &boost)) {
                 Some(x) => x.people.push((ri, p.clone())),
-                None => groups.push(Group { avail, boost, frozen, people: vec![(ri, p.clone())] }),
+                None => groups.push(Group { avail, boost, event, frozen, people: vec![(ri, p.clone())] }),
             }
         }
-        Some(ReturnModel { price: cr.price as f64, base, groups, counts })
+        let comp = if ignore_game { crate::catalog::EventComp::NONE } else { cat.event_comp.get(&cr.id).copied().unwrap_or(crate::catalog::EventComp::NONE) };
+        Some(ReturnModel { price: cr.price as f64, base, groups, counts, comp })
     }
 
     /// Oczekiwany zwrot (1.0 = 100%) przy podbiciu `factor` (1.0 = bez podbicia)
     pub fn eval(&self, factor: f64) -> f64 {
+        self.eval_with(factor, self.comp)
+    }
+
+    /// To samo przy własnym wyrównaniu eventu `comp`
+    pub fn eval_with(&self, factor: f64, comp: crate::catalog::EventComp) -> f64 {
         let g = g();
         let weights = boost_weights(&self.base, factor);
         let total: f64 = weights.iter().sum();
@@ -287,6 +302,7 @@ impl ReturnModel {
         let mut sum = vec![0.0f64; g.rarity_order.len()];
         for grp in &self.groups {
             let mut boost = grp.boost.clone();
+            crate::catalog::apply_event_comp(&mut boost, &grp.avail, &grp.event, comp);
             if !grp.frozen && (factor - 1.0).abs() >= 1e-12 {
                 for v in grp.avail.iter().filter(|v| variant_boosted(v)) {
                     *boost.entry(v.clone()).or_insert(1.0) *= factor;

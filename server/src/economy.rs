@@ -138,6 +138,12 @@ pub struct Config {
     pub lucky_min: f64,
     pub lucky_max: f64,
     pub lucky_bonus: f64,
+    /// wyrównanie zwrotu na czas eventu z `gameEvents` (`Catalog::event_comp`) włączone
+    pub event_enabled: bool,
+    /// do ilu procent swojej szansy najwyżej przycinane są zwykłe warianty, zanim zacznie się przycinać warianty eventu
+    pub event_floor: f64,
+    /// najwyższy zwrot skrzynki w czasie eventu, w procentach
+    pub event_cap: f64,
 }
 
 impl Default for Config {
@@ -155,6 +161,9 @@ impl Default for Config {
             lucky_min: 101.0,
             lucky_max: 105.0,
             lucky_bonus: 0.0,
+            event_enabled: true,
+            event_floor: 50.0,
+            event_cap: 110.0,
         }
     }
 }
@@ -170,6 +179,8 @@ impl Config {
         let bonus = |x: f64| if x.is_finite() { x.clamp(0.0, 100.0) } else { 0.0 };
         self.happy_bonus = bonus(self.happy_bonus);
         self.lucky_bonus = bonus(self.lucky_bonus);
+        self.event_floor = if self.event_floor.is_finite() { self.event_floor.clamp(2.0, 100.0) } else { 50.0 };
+        self.event_cap = pct(self.event_cap, 110.0);
         self.day_start = self.day_start.min(23);
         self.night_start = self.night_start.min(23);
         if self.day_start == self.night_start {
@@ -758,6 +769,46 @@ mod tests {
         assert!(boosted > 0, "przynajmniej jedna skrzynka z game.json zwraca mniej niż 101-110% i dostaje podbicie");
     }
 
+    /// Event z `gameEvents` (świąteczne warianty) nie podnosi zwrotu: wyrównanie sprowadza go do wartości sprzed eventu
+    #[test]
+    fn game_event_return_is_equalised_to_the_normal_one() {
+        use crate::catalog::EventComp;
+        let cat = builtin();
+        let now = crate::db::now();
+        let active = g().variant_order.iter().any(|v| {
+            cat.vs.events(v).iter().any(|e| e.id.starts_with("ge_") && e.start as f64 <= now && now < e.end as f64)
+        });
+        if !active {
+            assert!(cat.event_comp.is_empty());
+            return;
+        }
+        for floor in [crate::economy::config().event_floor / 100.0] {
+            println!("--- zwykłe warianty przycinane najwyżej do x{floor}");
+            let comps = cat.event_comp_for(floor, crate::economy::config().event_cap / 100.0);
+            for cr in cat.crates.values() {
+                let (Some(with), Some(without)) = (ReturnModel::build(&cat, cr, None, false), ReturnModel::build(&cat, cr, None, true)) else {
+                    continue;
+                };
+                let (raw, normal) = (with.eval_with(1.0, EventComp::NONE), without.eval_with(1.0, EventComp::NONE));
+                let capped = normal.min((crate::economy::config().event_cap / 100.0));
+                let comp = comps.get(&cr.id).copied();
+                let after = comp.map_or(raw, |c| with.eval_with(1.0, c));
+                println!("{:>10} bez eventu {normal:.4}, event {raw:.4}, wyrównanie {comp:?}, po wyrównaniu {after:.4}", cr.id);
+                if comp.is_none() {
+                    assert!(raw <= capped + 1e-9, "{}", cr.id);
+                } else if comp.is_some_and(|c| c.event > crate::catalog::EVENT_COMP_MIN) {
+                    assert!((after - capped).abs() < 1e-6 || (after - normal).abs() < 1e-6, "{}", cr.id);
+                }
+            }
+        }
+        // to, co faktycznie działa w katalogu
+        for cr in cat.crates.values() {
+            if let (Some(m), Some(n)) = (ReturnModel::new(&cat, cr), ReturnModel::build(&cat, cr, None, true)) {
+                assert!((m.eval(1.0) - n.eval(1.0).min((crate::economy::config().event_cap / 100.0))).abs() < 1e-6 || (m.eval(1.0) - n.eval(1.0)).abs() < 1e-6 || cat.event_comp.get(&cr.id).is_none_or(|c| c.event <= crate::catalog::EVENT_COMP_MIN), "{}", cr.id);
+            }
+        }
+    }
+
     #[test]
     fn bonus_lifts_crates_already_above_target() {
         let cat = builtin();
@@ -777,7 +828,7 @@ mod tests {
         let mut checked = 0;
         for cr in cat.crates.values().filter(|c| eligible(c)) {
             for p in cat.crate_people(cr).filter(|p| p.is_secret()) {
-                let (avail, boost) = cat.drop_variants(cr, Some(p));
+                let (avail, boost, _) = cat.drop_variants_parts(cr, Some(p), false);
                 let before = variant_dist(&avail, &boost, 1.0);
                 let mut b2 = boost.clone();
                 crate::game::roll::boost_variants(&mut b2, &avail, p, 25.0);
@@ -788,7 +839,7 @@ mod tests {
             // Rzułty nie jest podbijany także u zwykłej karty
             let any = cat.crate_people(cr).find(|p| !p.is_secret() && !p.is_special());
             if let Some(p) = any {
-                let (avail, boost) = cat.drop_variants(cr, Some(p));
+                let (avail, boost, _) = cat.drop_variants_parts(cr, Some(p), false);
                 let mut b2 = boost.clone();
                 crate::game::roll::boost_variants(&mut b2, &avail, p, 25.0);
                 assert!(b2.keys().all(|v| variant_boosted(v) && v != "rzulty" && !v.contains("rzulty")), "{:?}", b2.keys().collect::<Vec<_>>());

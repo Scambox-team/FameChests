@@ -99,7 +99,7 @@ pub async fn admin_economy(State(st): State<AppState>, Admin(_): Admin) -> Res {
     let bonus = cfg.happy_bonus;
     let cat2 = cat.clone();
     let cfg2 = cfg.clone();
-    let (windows, odds) = tokio::task::spawn_blocking(move || {
+    let (windows, odds, event) = tokio::task::spawn_blocking(move || {
         let mut windows = vec![];
         for (i, day) in [today, today + Duration::days(1)].into_iter().enumerate() {
             let row = economy::day_row(day).unwrap_or_default();
@@ -109,7 +109,11 @@ pub async fn admin_economy(State(st): State<AppState>, Admin(_): Admin) -> Res {
                 windows.push(j);
             }
         }
-        (windows, odds_json(&cat2, None))
+        let event = json!({
+            "active": cat2.active_game_events().into_iter().map(|(id, name, end)| json!({"id": id, "name": name, "end": end})).collect::<Vec<_>>(),
+            "crates": cat2.event_report(),
+        });
+        (windows, odds_json(&cat2, None), event)
     })
     .await
     .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -137,6 +141,7 @@ pub async fn admin_economy(State(st): State<AppState>, Admin(_): Admin) -> Res {
         "lucky": {"enabled": cfg.lucky_enabled, "set": row.as_ref().is_some_and(|r| r.lucky.is_some()), "today": today.to_string()},
         "history": history,
         "odds": odds,
+        "event": event,
         "factorMax": economy::FACTOR_MAX,
     }))
 }
@@ -166,6 +171,9 @@ pub async fn admin_economy_config(State(st): State<AppState>, Admin(me): Admin, 
     c.lucky_min = f("luckyMin", c.lucky_min);
     c.lucky_max = f("luckyMax", c.lucky_max);
     c.lucky_bonus = f("luckyBonus", c.lucky_bonus);
+    c.event_enabled = field_bool(&req, "eventEnabled").unwrap_or(c.event_enabled);
+    c.event_floor = f("eventFloor", c.event_floor);
+    c.event_cap = f("eventCap", c.event_cap);
     let h = |k: &str, d: u32| field_f64(&req, k).filter(|x| *x >= 0.0).map_or(d, |x| x as u32);
     c.day_windows = h("dayWindows", c.day_windows);
     c.night_windows = h("nightWindows", c.night_windows);
@@ -178,7 +186,7 @@ pub async fn admin_economy_config(State(st): State<AppState>, Admin(me): Admin, 
     let mut tx = st.db.begin().await?;
     economy::save_config(&mut tx, &c).await?;
     let details = format!(
-        "happy hours: {}, {}-{}%, okien {}+{} ({}:00-{}:00); lucky: {}, {}-{}%; premie {}/{} pp",
+        "happy hours: {}, {}-{}%, okien {}+{} ({}:00-{}:00); lucky: {}, {}-{}%; premie {}/{} pp; wyrównanie eventu: {}, zwykłe warianty do {}%, zwrot najwyżej {}%",
         if c.happy_enabled { "włączone" } else { "wyłączone" },
         c.happy_min,
         c.happy_max,
@@ -190,7 +198,10 @@ pub async fn admin_economy_config(State(st): State<AppState>, Admin(me): Admin, 
         c.lucky_min,
         c.lucky_max,
         c.happy_bonus,
-        c.lucky_bonus
+        c.lucky_bonus,
+        if c.event_enabled { "włączone" } else { "wyłączone" },
+        c.event_floor,
+        c.event_cap
     );
     log_admin(&mut tx, &me, "economy_config", None, &details).await?;
     tx.commit().await?;
@@ -200,6 +211,9 @@ pub async fn admin_economy_config(State(st): State<AppState>, Admin(me): Admin, 
         let today = Local::now().date_naive();
         economy::reroll(&mut conn, today).await?;
         economy::reroll(&mut conn, today + Duration::days(1)).await?;
+    }
+    if (old.event_enabled, old.event_floor, old.event_cap) != (c.event_enabled, c.event_floor, c.event_cap) {
+        st.refresh_catalog().await?;
     }
     economy::ensure(&mut conn, &st.cat()).await?;
     ok(json!({"ok": true}))

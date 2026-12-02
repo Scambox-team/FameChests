@@ -158,6 +158,11 @@ async fn serve(cfg: Config) -> anyhow::Result<()> {
     {
         let mut c = st.db.acquire().await?;
         economy::init(&mut c, &cfg.secret_key).await?;
+        // katalog był budowany przed wczytaniem ustawień ekonomii: wyrównanie zwrotu eventu liczy się z zapisanych ustawień
+        let (now, def) = (economy::config(), economy::Config::default());
+        if (now.event_enabled, now.event_floor, now.event_cap) != (def.event_enabled, def.event_floor, def.event_cap) {
+            st.refresh_catalog().await?;
+        }
         economy::ensure(&mut c, &st.cat()).await?;
     }
     let eco = st.clone();

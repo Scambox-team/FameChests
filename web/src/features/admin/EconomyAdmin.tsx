@@ -9,14 +9,17 @@ import s from './EconomyAdmin.module.css';
 interface Cfg {
   happyEnabled: boolean; happyMin: number; happyMax: number; happyBonus: number; dayWindows: number; nightWindows: number; dayStart: number; nightStart: number;
   luckyEnabled: boolean; luckyMin: number; luckyMax: number; luckyBonus: number;
+  eventEnabled: boolean; eventFloor: number; eventCap: number;
 }
+interface EventRow { id: string; name: string; shop: boolean; normal: number; raw: number; now: number; regular: number | null; event: number | null }
+interface EventInfo { active: { id: string; name: string; end: number }[]; crates: EventRow[] }
 interface CrateSolve { id: string; name: string; factor: number; base: number; achieved: number; status: 'boosted' | 'alreadyAbove' | 'unreachable' }
 interface Win { day: string; start: number; end: number; night: boolean; target: number; tomorrow: boolean; crates: CrateSolve[] }
 interface Rarity { id: string; name: string; color: string; value: number; base: number; weight: number; custom: boolean }
 interface OddsCrate { id: string; name: string; price: number; mode: string; shop: boolean; customOdds: boolean; rtp: number | null; preview: number | null }
 interface Odds { rarities: Rarity[]; secretOdds: number; secret: number | null; crates: OddsCrate[]; isDefault: boolean }
 interface Data {
-  now: number; config: Cfg; defaults: Cfg; windows: Win[]; factorMax: number; odds: Odds;
+  now: number; event: EventInfo; config: Cfg; defaults: Cfg; windows: Win[]; factorMax: number; odds: Odds;
   lucky: { enabled: boolean; set: boolean; today: string };
   history: { day: string; entries: { admin: string; at: number }[] }[];
 }
@@ -33,6 +36,7 @@ function cfgDraft(c: Cfg) {
     happyEnabled: c.happyEnabled, luckyEnabled: c.luckyEnabled, happyMin: String(c.happyMin), happyMax: String(c.happyMax), happyBonus: String(c.happyBonus),
     luckyMin: String(c.luckyMin), luckyMax: String(c.luckyMax), luckyBonus: String(c.luckyBonus), dayWindows: String(c.dayWindows), nightWindows: String(c.nightWindows),
     dayStart: String(c.dayStart), nightStart: String(c.nightStart),
+    eventEnabled: c.eventEnabled, eventFloor: String(c.eventFloor), eventCap: String(c.eventCap),
   };
 }
 type Draft = ReturnType<typeof cfgDraft>;
@@ -92,6 +96,7 @@ export default function EconomyAdmin() {
     happyMin: num(draft.happyMin, 105), happyMax: num(draft.happyMax, 110), happyBonus: num(draft.happyBonus, 0),
     luckyMin: num(draft.luckyMin, 101), luckyMax: num(draft.luckyMax, 105), luckyBonus: num(draft.luckyBonus, 0),
     dayWindows: num(draft.dayWindows, 2), nightWindows: num(draft.nightWindows, 2), dayStart: num(draft.dayStart, 8), nightStart: num(draft.nightStart, 22),
+    eventEnabled: draft.eventEnabled, eventFloor: num(draft.eventFloor, 50), eventCap: num(draft.eventCap, 110),
   }), 'Zapisano ustawienia');
   const reroll = () => confirm('Wylosować ponownie dzisiejsze okna Happy Hour? Obecne okna przestaną obowiązywać (także trwające).') && run(() => api('/api/admin/economy/reroll', {}), 'Wylosowano nowe okna na dziś');
   const reveal = async () => {
@@ -135,6 +140,29 @@ export default function EconomyAdmin() {
           <label>Dzień zaczyna się o (godz.)<input inputMode="numeric" value={draft.dayStart} onChange={e => upd({ dayStart: e.target.value })} /></label>
           <label>Noc zaczyna się o (godz.)<input inputMode="numeric" value={draft.nightStart} onChange={e => upd({ nightStart: e.target.value })} /><small className="muted">Czas serwera. Zmiana liczby okien albo godzin losuje dziś i jutro od nowa.</small></label>
         </div>
+      </div>
+
+      <div className={`panel ${s.block}`}>
+        <h3>Zwrot skrzynek w czasie eventu</h3>
+        <label className={s.chk}><input type="checkbox" checked={draft.eventEnabled} onChange={e => upd({ eventEnabled: e.target.checked })} /><span>Wyrównanie zwrotu w czasie eventu włączone</span></label>
+        <p className="muted small">Warianty eventu (np. świąteczne) zabierają szansę zwykłej karcie, więc bez wyrównania zwrot skrzynek rośnie. Serwer przycina wtedy szanse: najpierw RÓWNO wszystkich zwykłych wariantów (proporcje między nimi zostają),
+          nie niżej niż do wartości poniżej, a resztę przycina szansa wariantów eventu. Cel zwrotu to zwrot bez eventu, ale najwyżej „Najwyższy zwrot”. Ceny skrzynek, wartości kart i mnożniki wariantów się nie zmieniają. Zapis przelicza katalog od razu.</p>
+        <div className={s.fields}>
+          <label>Zwykłe warianty najmniej do (% ich szansy)<input inputMode="decimal" value={draft.eventFloor} onChange={e => upd({ eventFloor: e.target.value })} /><small className="muted">100 = nie ruszaj zwykłych wariantów (przycinane są tylko warianty eventu), 50 = dwa razy rzadsze.</small></label>
+          <label>Najwyższy zwrot w czasie eventu (%)<input inputMode="decimal" value={draft.eventCap} onChange={e => upd({ eventCap: e.target.value })} /><small className="muted">Skrzynka, która normalnie zwraca więcej, jest na ten czas ścinana do tej granicy (jeśli się da); poniżej granicy zostaje jak bez eventu.</small></label>
+        </div>
+        {data.event.active.length === 0 ? <p className="muted small">Teraz nie trwa żaden event z dropem wariantów, więc nic nie jest przycinane.</p> : (
+          <>
+            <p className="muted small">Trwa: {data.event.active.map(e => `${e.name.replace(/^Event: /, '')} (do ${dt(e.end)})`).join(', ')}.{dirty && ' Tabela pokazuje ostatnio zapisane ustawienia.'}</p>
+            <table className={s.tbl}>
+              <thead><tr><th>Skrzynka</th><th>Zwrot bez eventu</th><th>Event bez wyrównania</th><th>Zwrot teraz</th><th>Zwykłe warianty</th><th>Warianty eventu</th></tr></thead>
+              <tbody>{data.event.crates.map(c => (
+                <tr key={c.id}><td>{c.name}{c.shop ? '' : <span className={s.muted}> (poza sklepem)</span>}</td><td>{pct(c.normal)}</td><td>{pct(c.raw)}</td><td><b>{pct(c.now)}</b></td>
+                  <td>{c.regular == null ? '-' : `×${c.regular.toFixed(2).replace('.', ',')}`}</td><td>{c.event == null ? '-' : `×${c.event.toFixed(2).replace('.', ',')}`}</td></tr>
+              ))}</tbody>
+            </table>
+          </>
+        )}
       </div>
 
       <div className={`panel ${s.block}`}>
