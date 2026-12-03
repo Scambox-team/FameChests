@@ -11,3 +11,9 @@
 .tabs button:hover { background: var(--raised); color: #fff; }
 .tabs button[aria-selected="true"] { background: #fff; color: #000; font-weight: 600; }
 .tabs small { font-size: 12px; opacity: .75; }
+
+/* ekran dotykowy: większe pole kliknięcia, wygląd bez zmian */
+@media (pointer: coarse) {
+  .tabs button { position: relative; }
+  .tabs button::after { content: ""; position: absolute; inset: -4px 0; }
+}

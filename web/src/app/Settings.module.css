@@ -16,16 +16,18 @@
 .lang { display: inline-flex; flex: none; padding: 2px; border-radius: 999px; background: #ffffff0d; }
 .lang button { height: 26px; padding: 0 9px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 12px var(--body); cursor: pointer; }
 .lang button[aria-pressed="true"] { background: #fff; color: #000; }
+.more { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; color: var(--text); font-size: 14px; font-weight: 600; }
+.more:hover { color: var(--hue); }
 .themes { display: flex; flex-direction: column; gap: 10px; margin: 0 0 10px; padding: 0; border: 0; min-width: 0; }
 .themes legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 600; color: var(--text); }
-.locked { cursor: not-allowed; opacity: .6; }
-.locked b { display: inline-flex; align-items: center; gap: 6px; }
-.lock { flex: none; }
+.themeField { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.lock { flex: none; vertical-align: -1px; }
 
 /* radio (Eksperymentalne) */
 .radio { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
-.field select { width: 100%; min-width: 0; }
+.field b { font-size: 14px; font-weight: 600; color: var(--text); }
+.field select { width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: var(--radius-s); background: var(--raised); color: var(--text); font-size: 16px; }
 .hint { font-size: 12px; line-height: 16px; color: var(--faint); }
 .transport { display: flex; gap: 6px; }
 .transport button { display: grid; place-items: center; flex: 1; height: 34px; border: 0; border-radius: var(--radius-s); background: var(--raised); color: var(--text); cursor: pointer; }

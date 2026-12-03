@@ -75,3 +75,6 @@
 .ed-seg button { height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--muted); }
 .ed-seg button.active { background: #fff; color: #000; font-weight: 600; }
 .dr-editor { background: var(--ground); }
+
+/* miejsce na przycisk zamknięcia u góry */
+.dr-editor, .scr-editor { padding-top: 62px; }

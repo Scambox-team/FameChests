@@ -4,7 +4,7 @@
 import { api } from '../../api/client';
 import { cardHTML } from '../../cards/cardHtml';
 import { drawingVersions } from '../../cards/drawingVersions';
-import { closeViewer, openViewer } from '../../fx/effects';
+import { closeViewer, openViewer, viewerCloseHTML } from '../../fx/effects';
 import { isBlank } from '../../game/rules';
 import { S, touch } from '../../game/store';
 import { esc } from '../../lib/format';
@@ -32,7 +32,9 @@ export async function openDrawing(uid) {
   const D = { layer: "photo", erase: false, ink: "#111111", size: 1.4, paper: info.color, undo: [], dirty: false };
   const el = document.createElement("div");
   el.className = "dr-editor";
-  el.innerHTML = `
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-modal", "true");
+  el.innerHTML = `${viewerCloseHTML}
     <div class="dr-stage"><div class="dr-card">${cardHTML(it.person, it.variant, 0)}<div class="dr-input"></div></div></div>
     <div class="dr-tools">
       <h3>Czysta kartka</h3>
@@ -94,7 +96,11 @@ export async function openDrawing(uid) {
     if (D.undo.length > DR_UNDO) D.undo.shift();
     D.dirty = true;
   };
-  const close = () => el.remove();
+  const close = () => { el.remove(); window.removeEventListener("keydown", key); };
+  const cancel = () => { if (!D.dirty || confirm("Porzucić zmiany na tej karcie?")) close(); };
+  const key = e => { if (!el.isConnected) return window.removeEventListener("keydown", key); if (e.key === "Escape") cancel(); };
+  window.addEventListener("keydown", key);
+  $(".viewer-x", el).addEventListener("click", cancel);
 
   // rysowanie: wskaźnik łapie nakładka nad kartą, punkt przeliczamy na piksele wybranej warstwy
   const input = $(".dr-input", el);
@@ -154,10 +160,7 @@ export async function openDrawing(uid) {
       ctx(t.cv).clearRect(0, 0, t.cv.width, t.cv.height);
       return;
     }
-    if (act === "cancel") {
-      if (!D.dirty || confirm("Porzucić zmiany na tej karcie?")) close();
-      return;
-    }
+    if (act === "cancel") return cancel();
     if (act === "save") {
       b.disabled = true;
       try {

@@ -27,12 +27,13 @@
 .sel { outline: 3px solid var(--hue); outline-offset: 2px; }
 .pin { position: absolute; z-index: 6; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #000000c4; color: #fff; opacity: 0; transition: opacity .12s; }
 .tile:hover .pin, .tile:focus-within .pin, .pin.on { opacity: 1; }
-.fav { top: -6px; right: -6px; }
+.fav { top: 14%; right: 6%; }
 .fav.on { color: var(--warn); }
-.zoom { top: -6px; left: -6px; }
+.zoom { top: 14%; left: 6%; }
+/* na zdjęciu, nie na nagłówku karty (nazwa zostaje widoczna) */
 /* cudzy ekwipunek: wymiana (prawy górny róg, tam gdzie ulubione we własnym) i kupno pod nią */
-.trade { top: -6px; right: -6px; }
-.buy { top: 28px; right: -6px; }
+.trade { top: 14%; right: 6%; }
+.buy { top: calc(14% + 34px); right: 6%; }
 @media (hover: none) { .pin { opacity: 1; } }
 .empty { grid-column: 1 / -1; padding: 40px 0; text-align: center; color: var(--muted); }
 .more { display: flex; justify-content: center; }
@@ -47,8 +48,10 @@
   .tile { contain-intrinsic-size: auto 150px; min-width: 0; }
   .pin { width: 24px; height: 24px; }
   .pin svg { width: 12px; height: 12px; }
-  .fav { top: -4px; right: -4px; }
-  .zoom { top: -4px; left: -4px; }
-  .trade { top: -4px; right: -4px; }
-  .buy { top: 24px; right: -4px; }
+  .buy { top: calc(14% + 28px); }
+}
+
+/* ekran dotykowy: większe pole kliknięcia, wygląd bez zmian */
+@media (pointer: coarse) {
+  .pin::after { content: ""; position: absolute; inset: -8px; }
 }

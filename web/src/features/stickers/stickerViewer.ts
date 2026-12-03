@@ -5,6 +5,7 @@ import { S } from '../../game/store';
 import { Sound } from '../../sound/sound';
 import { tiltLeave, tiltMove } from '../../cards/tilt';
 import { esc } from '../../lib/format';
+import { viewerCloseHTML } from '../../fx/effects';
 import { openStickerEditor, stickerTileHTML, VARIANT_NAME } from './stickers';
 
 export interface StickerView {
@@ -37,7 +38,7 @@ export function openStickerViewer(d: StickerView) {
   el.className = 'viewer stkv-viewer';
   el.setAttribute('role', 'dialog');
   const draw = (variant: string) => {
-    el.innerHTML = `
+    el.innerHTML = `${viewerCloseHTML}
       <div class="viewer-stage stkv-stage">
         <div class="stkv-slab" style="--rc:${rc?.color ?? '#9aa3ad'}">
           <span class="stkv-art">${stickerTileHTML(d.sticker, variant, d.v)}</span>

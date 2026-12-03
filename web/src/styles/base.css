@@ -32,3 +32,7 @@ svg .fc-x { display: none; }
 
 /* nazwa rzadkości w kolorze rzadkości na ciemnej pigułce: czytelna na jasnym i ciemnym tle */
 .rar-chip { display: inline-block; padding: 0 9px; border-radius: 999px; background: rgb(14 8 4); font-weight: 600; }
+
+/* otwarte okno / podgląd: przewija się okno, nie strona pod nim */
+html:has([aria-modal="true"], .viewer, .sko, .jp-anim, body > .modal) { overflow: hidden; }
+[aria-modal="true"], .viewer, .sko, .jp-anim, body > .modal { overscroll-behavior: contain; }

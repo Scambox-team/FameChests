@@ -4113,6 +4113,17 @@
  },
  "patchNotes": [
   {
+   "v": 41,
+   "date": "2026-12-03",
+   "title": "Wygodniej na telefonie i tablecie",
+   "items": [
+    "Otwarte okno przewija się samo, a strona pod spodem stoi. Kalendarz adwentowy na telefonie pokazuje wszystkie okienka.",
+    "Podgląd karty i naklejki, rysowanie i zdrapkę zamkniesz przyciskiem X u góry.",
+    "Szybkie ustawienia to tylko głośność i język; reszta jest na stronie Ustawienia, a motyw wybierasz z listy.",
+    "W Ekwipunku przyciski nie zasłaniają już nazwy karty, a małe przyciski łatwiej trafić palcem."
+   ]
+  },
+  {
    "v": 40,
    "date": "2026-11-29",
    "title": "Happy Hour w sklepie",

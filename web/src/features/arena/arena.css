@@ -311,3 +311,8 @@ button.ar-ab:hover:not(:disabled) { border-color: var(--gold); background: color
   .ar-clock-in b { font-size: 15px; }
   .ar-clock-in svg { display: none; }
 }
+
+/* ekran dotykowy: większe pole kliknięcia, wygląd bez zmian */
+@media (pointer: coarse) {
+  .ar-info::after { content: ""; position: absolute; inset: -8px; }
+}

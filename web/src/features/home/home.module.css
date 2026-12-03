@@ -159,3 +159,9 @@ a.casino:hover .wheel i { animation-duration: 4s; }
 .qAll:focus-visible { outline: 2px solid var(--hue); outline-offset: 2px; }
 @media (max-width: 600px) { .tile.quest { --pad: 18px; } }
 @media (prefers-reduced-motion: reduce) { .qTrack { transition: none; } }
+
+/* ekran dotykowy: większe pole kliknięcia, wygląd bez zmian */
+@media (pointer: coarse) {
+  .qDots button { position: relative; }
+  .qDots button::after { content: ""; position: absolute; inset: -12px -2px; }
+}

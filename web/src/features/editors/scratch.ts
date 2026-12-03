@@ -3,7 +3,7 @@
 // idzie za kartą do kolejnych właścicieli. Częściowe zdrapanie nie jest zapisywane: po zamknięciu okna folia wraca.
 import { api } from '../../api/client';
 import { cardHTML, scratchOpen } from '../../cards/cardHtml';
-import { closeViewer, confetti } from '../../fx/effects';
+import { closeViewer, confetti, viewerCloseHTML } from '../../fx/effects';
 import { variantParts } from '../../game/rules';
 import { S, touch } from '../../game/store';
 import { Sound } from '../../sound/sound';
@@ -47,7 +47,9 @@ export function openScratch(uid) {
   scratchOpen.add(uid);
   const el = document.createElement("div");
   el.className = "scr-editor";
-  el.innerHTML = `
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-modal", "true");
+  el.innerHTML = `${viewerCloseHTML}
     <div class="scr-box">
       <h3>Zdrap kartę</h3>
       <p class="muted small">Przeciągnij monetą po srebrnym polu. Zdrapana do końca karta zostanie odkryta na zawsze.</p>
@@ -61,7 +63,7 @@ export function openScratch(uid) {
 
   const $ = s => el.querySelector(s);
   const wrap = $(".scr-card"), card = $(".card");
-  const cw = Math.floor(Math.min(innerWidth - 48, (innerHeight - 230) * 63 / 88, 420));
+  const cw = Math.floor(Math.min(innerWidth - 48, (innerHeight - 290) * 63 / 88, 420));
   wrap.style.width = cw + "px";
   card.style.setProperty("--cw", cw + "px");
   card.style.width = cw + "px";
@@ -136,7 +138,10 @@ export function openScratch(uid) {
 
   const close = () => {
     el.remove();
+    window.removeEventListener("keydown", key);
     if (done) touch();
   };
-  el.addEventListener("click", e => { if (e.target.closest("[data-scr=close]") || e.target === el) close(); });
+  const key = e => { if (!el.isConnected) return window.removeEventListener("keydown", key); if (e.key === "Escape") close(); };
+  window.addEventListener("keydown", key);
+  el.addEventListener("click", e => { if (e.target.closest("[data-scr=close], .viewer-x") || e.target === el) close(); });
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { FlaskConical, Lock, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChevronRight, FlaskConical, Lock, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { lang, setLang } from '../i18n/i18n';
 import { Sound } from '../sound/sound';
 import { getTheme, isDeepTheme, setTheme, type Theme } from '../styles/theme';
@@ -11,11 +12,17 @@ import { liteOn, setLite } from '../fx/perf';
 import { RadioSettings } from './RadioSettings';
 import styles from './Settings.module.css';
 
-/** Zawartość ustawień: dźwięk, język, grafika 3D i funkcje eksperymentalne (zapamiętane w przeglądarce).
- *  Pokazuje ją okienko pod ikoną w pasku bocznym oraz arkusz „Więcej” na telefonie. */
-export function SettingsPanel({ className }: { className?: string }) {
-  const [on, setOn] = useState(Sound.enabled);
-  const [vol, setVol] = useState(Math.round(Sound.volume * 100));
+const THEMES: { id: Theme; name: string; desc: string }[] = [
+  { id: 'default', name: 'Domyślny', desc: 'Ciemny, spokojny wygląd gry.' },
+  { id: 'y2k', name: 'Y2K', desc: 'Róż, brokat i kanciaste krawędzie.' },
+  { id: 'aero', name: 'Frutiger Aero', desc: 'Błękit nieba, szkło i bąbelki.' },
+  { id: 'warm', name: 'Warm Editorial', desc: 'Kremowy papier, tusz, terakota i szeryfowe nagłówki.' },
+  { id: 'vapor', name: 'Vaporwave', desc: 'Neonowy zachód słońca, siatka, róż i błękit.' },
+  { id: 'cyber', name: 'Cybercore', desc: 'Czarny ekran, neonowa zieleń i cyjan, siatka, skan-linie i panele jak z hełmofonu.' },
+  { id: 'independence', name: 'Niepodległość', desc: 'Kraftowy papier, biel i czerwień, kotyliony i plakaty z 1918 roku. Motyw na święto, nie zostaje na zawsze.' },
+];
+
+function FullSettings() {
   const [theme, setThemeState] = useState<Theme>(getTheme);
   const game = useGame();
   const aeroOpen = game.themes.includes('aero');
@@ -25,11 +32,6 @@ export function SettingsPanel({ className }: { className?: string }) {
   const [confetti, setConfetti] = useState(() => !confettiOff());
   const webgl = hasWebGL();
 
-  const change = (v: number) => {
-    setVol(v);
-    Sound.setVolume(v / 100);
-    if (v > 0 && !Sound.enabled) setOn(Sound.toggle());
-  };
   // sceny 3D powstają przy wejściu na ekran, więc zmiana przeładowuje stronę (po potwierdzeniu)
   const toggle3d = (want: boolean) => {
     if (!confirm('Zmiana grafiki 3D przeładuje stronę. Kontynuować?')) return;
@@ -46,19 +48,11 @@ export function SettingsPanel({ className }: { className?: string }) {
     if (isDeepTheme(prev) || isDeepTheme(t)) location.reload();   // sceny 3D i układ czytają motyw przy starcie
   };
   const current: Theme = (theme === 'aero' && !aeroOpen) || (theme === 'independence' && !indepOpen) ? 'default' : theme;
+  const visibleThemes = THEMES.filter(t => t.id !== 'independence' || indepOpen);
+  const selectedTheme = visibleThemes.find(t => t.id === current) ?? visibleThemes[0];
 
   return (
-    <div className={`${styles.body} ${className ?? ''}`}>
-      <div className={styles.row}>
-        <b>Głośność</b>
-        <span>{on ? `${vol}%` : 'Wyciszone'}</span>
-      </div>
-      <input type="range" min={0} max={100} step={5} value={vol} aria-label="Głośność" disabled={!on}
-        onChange={e => change(+e.target.value)} onPointerUp={() => Sound.click()} />
-      <label className={styles.check}>
-        <input type="checkbox" checked={!on} onChange={() => setOn(Sound.toggle())} />Wycisz grę
-      </label>
-      <div className={`${styles.row} ${styles.sep}`}><b>Język</b><LangSwitch /></div>
+    <>
       <div className={styles.sep}>
         <label className={styles.check}>
           <input type="checkbox" checked={liteOn()} onChange={e => toggleLite(e.target.checked)} />
@@ -79,48 +73,72 @@ export function SettingsPanel({ className }: { className?: string }) {
       </div>
       <div className={styles.sep}>
         <div className={styles.group}><FlaskConical size={14} strokeWidth={1.8} aria-hidden="true" />Eksperymentalne</div>
-        <fieldset className={styles.themes}>
-          <legend>Motyw</legend>
-          <label className={styles.check}>
-            <input type="radio" name="theme" checked={current === 'default'} onChange={() => pickTheme('default')} />
-            <span><b>Domyślny</b><small>Ciemny, spokojny wygląd gry.</small></span>
+        <div className={styles.themeField}>
+          <label className={styles.field}>
+            <b>Motyw</b>
+            <select value={current} onChange={e => pickTheme(e.target.value as Theme)}>
+              {visibleThemes.map(t => {
+                const locked = t.id === 'aero' && !aeroOpen;
+                return (
+                  <option key={t.id} value={t.id} disabled={locked}>
+                    {locked ? 'Frutiger Aero (zablokowany)' : t.name}
+                  </option>
+                );
+              })}
+            </select>
           </label>
-          <label className={styles.check}>
-            <input type="radio" name="theme" checked={current === 'y2k'} onChange={() => pickTheme('y2k')} />
-            <span><b>Y2K</b><small>Róż, brokat i kanciaste krawędzie.</small></span>
-          </label>
-          <label className={`${styles.check} ${aeroOpen ? '' : styles.locked}`}>
-            <input type="radio" name="theme" checked={current === 'aero'} disabled={!aeroOpen} onChange={() => pickTheme('aero')} />
-            <span>
-              <b>Frutiger Aero{!aeroOpen && <Lock size={13} strokeWidth={2} aria-hidden="true" className={styles.lock} />}</b>
-              <small>{aeroOpen ? 'Błękit nieba, szkło i bąbelki.' : 'Odblokujesz po wylosowaniu karty w wariancie Frutiger Aero'}</small>
-            </span>
-          </label>
-          <label className={styles.check}>
-            <input type="radio" name="theme" checked={current === 'warm'} onChange={() => pickTheme('warm')} />
-            <span><b>Warm Editorial</b><small>Kremowy papier, tusz, terakota i szeryfowe nagłówki.</small></span>
-          </label>
-          <label className={styles.check}>
-            <input type="radio" name="theme" checked={current === 'vapor'} onChange={() => pickTheme('vapor')} />
-            <span><b>Vaporwave</b><small>Neonowy zachód słońca, siatka, róż i błękit.</small></span>
-          </label>
-          <label className={styles.check}>
-            <input type="radio" name="theme" checked={current === 'cyber'} onChange={() => pickTheme('cyber')} />
-            <span><b>Cybercore</b><small>Czarny ekran, neonowa zieleń i cyjan, siatka, skan-linie i panele jak z hełmofonu.</small></span>
-          </label>
-          {indepOpen && (
-            <label className={styles.check}>
-              <input type="radio" name="theme" checked={current === 'independence'} onChange={() => pickTheme('independence')} />
-              <span><b>Niepodległość</b><small>Kraftowy papier, biel i czerwień, kotyliony i plakaty z 1918 roku. Motyw na święto, nie zostaje na zawsze.</small></span>
-            </label>
+          <small className={styles.hint}>{selectedTheme.desc}</small>
+          {!aeroOpen && (
+            <small className={styles.hint}>
+              <Lock size={12} strokeWidth={2} aria-hidden="true" className={styles.lock} />{' '}
+              Frutiger Aero: odblokujesz po wylosowaniu karty w wariancie Frutiger Aero
+            </small>
           )}
-        </fieldset>
+        </div>
         <label className={styles.check}>
           <input type="checkbox" checked={birds} onChange={e => { setBirds(e.target.checked); setCasinoIntroOff(!e.target.checked); }} />
           <span><b>Ptasia wróżba</b><small>Coś leci, zanim usiądziesz do stołu.</small></span>
         </label>
         <RadioSettings />
       </div>
+    </>
+  );
+}
+
+/** Zawartość ustawień: dźwięk, język, grafika 3D i funkcje eksperymentalne (zapamiętane w przeglądarce).
+ *  Wersję skróconą (`quick`) pokazuje okienko pod ikoną w pasku bocznym oraz arkusz „Więcej”. */
+export function SettingsPanel({ className, quick, onMore }: { className?: string; quick?: boolean; onMore?: () => void }) {
+  const [on, setOn] = useState(Sound.enabled);
+  const [vol, setVol] = useState(Math.round(Sound.volume * 100));
+
+  const change = (v: number) => {
+    setVol(v);
+    Sound.setVolume(v / 100);
+    if (v > 0 && !Sound.enabled) setOn(Sound.toggle());
+  };
+
+  return (
+    <div className={`${styles.body} ${className ?? ''}`}>
+      <div className={styles.row}>
+        <b>Głośność</b>
+        <span>{on ? `${vol}%` : 'Wyciszone'}</span>
+      </div>
+      <input type="range" min={0} max={100} step={5} value={vol} aria-label="Głośność" disabled={!on}
+        onChange={e => change(+e.target.value)} onPointerUp={() => Sound.click()} />
+      <label className={styles.check}>
+        <input type="checkbox" checked={!on} onChange={() => setOn(Sound.toggle())} />Wycisz grę
+      </label>
+      <div className={`${styles.row} ${styles.sep}`}><b>Język</b><LangSwitch /></div>
+      {quick ? (
+        <div className={styles.sep}>
+          <Link className={styles.more} to="/ustawienia" onClick={onMore}>
+            Więcej ustawień
+            <ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" />
+          </Link>
+        </div>
+      ) : (
+        <FullSettings />
+      )}
     </div>
   );
 }
@@ -147,7 +165,7 @@ export function SoundControl({ className }: { className?: string }) {
       </button>
       {open && (
         <div className={styles.pop} role="dialog" aria-label="Ustawienia">
-          <SettingsPanel />
+          <SettingsPanel quick onMore={() => setOpen(false)} />
         </div>
       )}
     </div>

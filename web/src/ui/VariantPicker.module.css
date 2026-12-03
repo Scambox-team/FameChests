@@ -14,3 +14,9 @@
 .on { background: #fff; color: #000; font-weight: 600; }
 .on:hover { color: #000; }
 .reset { align-self: flex-start; padding: 4px 0; border: 0; background: none; color: var(--muted); font: 13px var(--body); text-decoration: underline; cursor: pointer; }
+
+/* ekran dotykowy: większe pole kliknięcia, wygląd bez zmian */
+@media (pointer: coarse) {
+  .chip { position: relative; }
+  .chip::after { content: ""; position: absolute; inset: -4px -2px; }
+}

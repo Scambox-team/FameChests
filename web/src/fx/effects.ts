@@ -310,6 +310,7 @@ export function beerRow(variant, uid) {
     ? `<tr><td>Rodzaj piwa</td><td><b>${esc(sub.name)}</b> <span class="muted">(${Math.round(sub.weight / total * 100)}% Piwnych kart)</span></td></tr>`
     : `<tr><td>Rodzaje piwa</td><td>${subs.map(s => esc(s.name)).join(", ")}</td></tr>`;
 }
+export const viewerCloseHTML = '<button type="button" class="viewer-x" data-act="close" aria-label="Zamknij"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
 // uid - numer egzemplarza (jeśli podgląd jest dla konkretnej karty gracza): od niego zależy podwariant Piwnej
 export function openViewer(pid, variant = "normal", uid: any = null) {
   closeViewer();
@@ -413,6 +414,7 @@ export function openViewer(pid, variant = "normal", uid: any = null) {
         <button type="button" class="vi-link" data-act="report">Zgłoś problem z kartą</button>
       </div>`;
   }
+  el.insertAdjacentHTML("afterbegin", viewerCloseHTML);
   document.body.appendChild(el);
   if (!p.masked && p.rarity !== "secret" && uid && S.items.some(i => i.id === +uid)) {
     discordLinked().then(d => {

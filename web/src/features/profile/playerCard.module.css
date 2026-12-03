@@ -42,3 +42,8 @@
 .pkAbout p { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .pkCountry { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--muted); }
 .pkCountry img { width: 20px; height: 14px; object-fit: cover; border-radius: 2px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 25%, transparent); }
+
+/* ekran dotykowy: większe pole kliknięcia, wygląd bez zmian */
+@media (pointer: coarse) {
+  .pkClose::after { content: ""; position: absolute; inset: -8px; }
+}

@@ -117,7 +117,7 @@ function MoreSheet({ items, account, onClose }: { items: NavItem[]; account: Nav
         </button>
         <section className={styles.sheetSettings} aria-label="Ustawienia">
           <h2>Ustawienia</h2>
-          <SettingsPanel />
+          <SettingsPanel quick onMore={onClose} />
         </section>
         <div className={styles.foot}><InstallButton className={styles.icon} /></div>
         <LegalLinks className={styles.legal} onPick={onClose} />
